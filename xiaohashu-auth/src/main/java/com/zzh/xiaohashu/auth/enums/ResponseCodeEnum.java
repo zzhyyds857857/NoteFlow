@@ -1,0 +1,28 @@
+package com.zzh.xiaohashu.auth.enums;
+
+import com.zzh.framework.common.exception.BaseExceptionInterface;
+import lombok.AllArgsConstructor;
+import lombok.Getter;
+
+/**
+ * @Description: 响应码枚举
+ * @Author: zzh
+ * @Date: 2022/3/21 10:07
+ */
+@Getter
+@AllArgsConstructor
+public enum ResponseCodeEnum implements BaseExceptionInterface {
+    // ----------- 通用异常状态码 -----------
+    // 枚举常量(码, 信息),
+    SYSTEM_ERROR("AUTH-10000", "出错啦，后台小哥正在努力修复中..."),
+    PARAM_NOT_VALID("AUTH-10001", "参数错误"),
+
+    // ----------- 业务异常状态码 -----------
+    ;
+
+    //全参构造：给枚举常量里的参数赋值到私有成员变量，不写编译报错。
+    // 异常码
+    private final String errorCode;
+    // 错误信息
+    private final String errorMessage;
+}
