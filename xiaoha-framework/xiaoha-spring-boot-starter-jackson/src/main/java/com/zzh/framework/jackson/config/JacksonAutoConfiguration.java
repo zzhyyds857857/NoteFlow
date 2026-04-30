@@ -28,11 +28,12 @@ import java.time.YearMonth;
 import java.util.TimeZone;
 
 @Slf4j
-@AutoConfiguration
+@AutoConfiguration//标记这是一个自动配置类。当其他项目引入这个starter时，SpringBoot会自动加载这个配置类
 public class JacksonAutoConfiguration {
 
-    @Bean
-    @ConditionalOnMissingBean(ObjectMapper.class)
+    @Bean//将该方法的返回值注册为Spring 容器中的 Bean，其他组件可以通过 @Autowired 注入使用
+    @ConditionalOnMissingBean(ObjectMapper.class)//只有当Spring容器中不存在ObjectMapper类型的Bean时，才会执行这个方法创建新的 ObjectMapper
+    //如果用户自己配置了 ObjectMapper，则使用用户的配置；否则使用框架提供的默认配置
     public ObjectMapper objectMapper() {
         // 初始化一个 ObjectMapper 对象，用于自定义 Jackson 的行为
         ObjectMapper objectMapper = new ObjectMapper();
@@ -63,9 +64,10 @@ public class JacksonAutoConfiguration {
 
         objectMapper.registerModule(javaTimeModule);
 
-        // 初始化 JsonUtils
+        // 将配置好的ObjectMapper初始化到项目自定义的JsonUtils工具类中
+        //JsonUtils使用这个统一配置的ObjectMapper进行JSON操作，确保了整个项目中JSON处理的一致性
         JsonUtils.init(objectMapper);
-        
+
         log.info("Jackson ObjectMapper auto-configured successfully");
         
         return objectMapper;

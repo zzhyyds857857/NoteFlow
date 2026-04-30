@@ -5,6 +5,9 @@ import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
 @SpringBootApplication
+//启动类注解拆开等价三个注解：@Configuration：启动类就是配置类
+//@ComponentScan：自动扫描当前包及子包下的 @Controller @Service @Component
+//@EnableAutoConfiguration：开启自动装配核心
 @MapperScan("com.zzh.xiaohashu.auth.domain.mapper")
 public class XiaohashuAuthApplication {
 

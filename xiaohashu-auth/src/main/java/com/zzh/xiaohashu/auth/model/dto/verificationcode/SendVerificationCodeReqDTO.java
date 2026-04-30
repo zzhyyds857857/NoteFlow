@@ -1,5 +1,6 @@
 package com.zzh.xiaohashu.auth.model.dto.verificationcode;
 
+import com.zzh.framework.common.validator.PhoneNumber;
 import jakarta.validation.constraints.NotBlank;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -15,5 +16,6 @@ public class SendVerificationCodeReqDTO {
      * 手机号
      */
     @NotBlank(message = "手机号不能为空")
+    @PhoneNumber
     private String phone;
 }

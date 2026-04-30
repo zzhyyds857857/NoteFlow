@@ -13,6 +13,9 @@ import java.io.Serializable;
  */
 @Data
 public class Response<T> implements Serializable {
+    //Response<T>：通用返回类，T 代表你要返回的数据（可以是用户、列表、对象等）
+    //implements Serializable：可以序列化 → 能存入 Redis、能分布式传输、不报错
+
 
     // 是否成功，默认为 true
     private boolean success = true;
