@@ -2,12 +2,11 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.zzh.xiaohashu.auth.domain.mapper.UserDOMapper">
 
-  <select id="selectByPhone" resultType="com.zzh.xiaohashu.auth.domain.dataobject.UserDO">
-    SELECT id, xiaohashu_id, password, nickname, avatar, birthday, background_img,
-           phone, sex, status, introduction, create_time, update_time, is_deleted
-    FROM t_user
-    WHERE phone = #{phone,jdbcType=VARCHAR}
-      AND is_deleted = 0
-  </select>
+    <!-- 仅保留自定义查询，MP 会自动处理通用字段映射和逻辑删除 -->
+    <select id="selectByPhone" resultType="com.zzh.xiaohashu.auth.domain.dataobject.UserDO">
+        SELECT * FROM t_user
+        WHERE phone = #{phone}
+        AND is_deleted = 0
+    </select>
 
 </mapper>

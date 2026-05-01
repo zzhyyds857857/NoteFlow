@@ -2,8 +2,10 @@ package com.zzh.xiaohashu.auth.domain.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.zzh.xiaohashu.auth.domain.dataobject.UserDO;
+import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
+@Mapper
 public interface UserDOMapper extends BaseMapper<UserDO> {
 
     /**
