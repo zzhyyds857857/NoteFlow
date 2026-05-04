@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 @Slf4j
 public class UserController {
     @Resource
-    private UserService userService;
+    private UserService userService;//Proxy 代理对象
     @PostMapping("/login")
     public Response<String> loginAndRegister(@Validated @RequestBody UserLoginReqDTO userLoginReqDTO) {
         return userService.loginAndRegister(userLoginReqDTO);

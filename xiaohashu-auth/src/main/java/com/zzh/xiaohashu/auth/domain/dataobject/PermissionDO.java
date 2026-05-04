@@ -6,6 +6,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.time.LocalDateTime;
 import java.util.Date;
 
 @Data
@@ -22,7 +23,7 @@ public class PermissionDO {
 
     private String name;
 
-    private Byte type;
+    private Integer type;
 
     private String menuUrl;
 
@@ -32,13 +33,13 @@ public class PermissionDO {
 
     private String permissionKey;
 
-    private Byte status;
+    private Integer status;
 
     @TableField(fill = FieldFill.INSERT) // 3. 插入时自动填充创建时间
-    private Date createTime;
+    private LocalDateTime createTime;
 
     @TableField(fill = FieldFill.INSERT_UPDATE) // 4. 更新时自动填充更新时间
-    private Date updateTime;
+    private LocalDateTime updateTime;
 
     @TableLogic // 5. 标记为逻辑删除字段
     private Boolean isDeleted;

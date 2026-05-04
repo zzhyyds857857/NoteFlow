@@ -6,6 +6,7 @@ import com.zzh.xiaohashu.auth.domain.dataobject.UserRoleDO;
 import org.apache.ibatis.annotations.Mapper;
 
 @Mapper
-public interface UserRoleDOMapper extends BaseMapper<UserDO> {
+public interface UserRoleDOMapper extends BaseMapper<UserRoleDO> {
+
 
 }

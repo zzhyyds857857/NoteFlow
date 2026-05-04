@@ -6,6 +6,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.time.LocalDateTime;
 import java.util.Date;
 
 @Data
@@ -22,17 +23,17 @@ public class RoleDO {
 
     private String roleKey;
 
-    private Byte status;
+    private Integer status;
 
     private Integer sort;
 
     private String remark;
 
     @TableField(fill = FieldFill.INSERT) // 3. 插入时自动填充创建时间
-    private Date createTime;
+    private LocalDateTime createTime;
 
     @TableField(fill = FieldFill.INSERT_UPDATE) // 4. 更新时自动填充更新时间
-    private Date updateTime;
+    private LocalDateTime updateTime;
 
     @TableLogic // 5. 标记为逻辑删除字段
     private Boolean isDeleted;

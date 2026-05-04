@@ -6,6 +6,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.time.LocalDateTime;
 import java.util.Date;
 
 @Data
@@ -25,23 +26,23 @@ public class UserDO {
 
     private String avatar;
 
-    private Date birthday;
+    private LocalDateTime birthday;
 
     private String backgroundImg;
 
     private String phone;
 
-    private Byte sex;
+    private Integer sex;
 
-    private Byte status;
+    private Integer status;
 
     private String introduction;
 
     @TableField(fill = FieldFill.INSERT)
-    private Date createTime;
+    private LocalDateTime createTime;
 
     @TableField(fill = FieldFill.INSERT_UPDATE)
-    private Date updateTime;
+    private LocalDateTime updateTime;
 
     @TableLogic
     private Boolean isDeleted;

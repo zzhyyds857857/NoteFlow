@@ -1,11 +1,19 @@
 package com.zzh.xiaohashu.auth.service.impl;
 
+import cn.dev33.satoken.stp.SaTokenInfo;
+import cn.dev33.satoken.stp.StpUtil;
+import com.google.common.base.Preconditions;
+import com.zzh.framework.common.eumns.DeletedEnum;
+import com.zzh.framework.common.eumns.StatusEnum;
 import com.zzh.framework.common.exception.BizException;
 import com.zzh.framework.common.response.Response;
 import com.zzh.framework.common.util.JsonUtils;
 import com.zzh.xiaohashu.auth.constant.RedisKeyConstants;
+import com.zzh.xiaohashu.auth.constant.RoleConstants;
 import com.zzh.xiaohashu.auth.domain.dataobject.UserDO;
+import com.zzh.xiaohashu.auth.domain.dataobject.UserRoleDO;
 import com.zzh.xiaohashu.auth.domain.mapper.UserDOMapper;
+import com.zzh.xiaohashu.auth.domain.mapper.UserRoleDOMapper;
 import com.zzh.xiaohashu.auth.enums.LoginTypeEnum;
 import com.zzh.xiaohashu.auth.enums.ResponseCodeEnum;
 import com.zzh.xiaohashu.auth.model.dto.user.UserLoginReqDTO;
@@ -15,7 +23,12 @@ import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 
 
@@ -23,9 +36,14 @@ import java.util.Objects;
 @Slf4j
 public class UserServiceImpl implements UserService {
     @Resource
-    private RedisTemplate redisTemplate;
+    private RedisTemplate<String, Object> redisTemplate;
     @Resource
     private UserDOMapper userDOMapper;
+    @Resource
+    private UserRoleDOMapper userRoleDOMapper;
+    @Resource
+    private TransactionTemplate transactionTemplate;//编程式事务
+
     @Override
     public Response<String> loginAndRegister(UserLoginReqDTO userLoginReqDTO) {
         String phone = userLoginReqDTO.getPhone();
@@ -40,9 +58,10 @@ public class UserServiceImpl implements UserService {
                 String verificationCode = userLoginReqDTO.getCode();
 
                 // 校验入参验证码是否为空
-                if(StringUtils.isBlank(verificationCode)){
+                /*if(StringUtils.isBlank(verificationCode)){
                     return Response.fail(ResponseCodeEnum.PARAM_NOT_VALID.getErrorCode(), "验证码不能为空");
-                }
+                }*/
+                Preconditions.checkArgument(StringUtils.isNotBlank(verificationCode), "验证码不能为空");
 
                 // 构建验证码 Redis Key
                 String key = RedisKeyConstants.buildVerificationCodeKey(phone);
@@ -61,7 +80,7 @@ public class UserServiceImpl implements UserService {
 
                 if(Objects.isNull(userDO)){
                     // 若此用户还没有注册，系统自动注册该用户
-                    // todo
+                    userId=registerUser(phone);
                 }
                 else {
                     // 已注册，则获取其用户 ID
@@ -77,8 +96,69 @@ public class UserServiceImpl implements UserService {
                 break;
         }
         // SaToken 登录用户，并返回 token 令牌
-        // todo
+        StpUtil.login(userId);
 
-        return Response.success("");
+        // 获取 Token 令牌
+        SaTokenInfo tokenInfo = StpUtil.getTokenInfo();
+
+        // 返回 Token 令牌
+        return Response.success(tokenInfo.getTokenValue());
+    }
+
+    /**
+     * 注册用户
+     * @param phone
+     * @return
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public Long registerUser(String phone) {
+        return transactionTemplate.execute(status -> {
+            //Spring 拿到 PlatformTransactionManager 事务管理器
+            //手动获取数据库连接，关闭自动提交 autoCommit=false
+            //执行你lambda里的数据库业务代码 如果正常走完：手动 commit 提交
+            //如果捕获异常、标记 status.setRollbackOnly()：手动rollback 回滚
+            try {
+                // 获取全局自增的小哈书 ID 如果key不存在，Redis会先将其设为0，然后执行+1操作
+                Long xiaohashuId = redisTemplate.opsForValue().increment(RedisKeyConstants.XIAOHASHU_ID_GENERATOR_KEY);
+                UserDO userDO = UserDO.builder()
+                        .phone(phone)
+                        .xiaohashuId(String.valueOf(xiaohashuId))// 自动生成小红书号 ID
+                        .nickname("小红薯" + xiaohashuId)// 自动生成昵称, 如：小红薯10000
+                        .status(StatusEnum.ENABLE.getValue())// 状态为启用
+                        .createTime(LocalDateTime.now())
+                        .updateTime(LocalDateTime.now())
+                        .isDeleted(DeletedEnum.NO.getValue())// 逻辑删除
+                        .build();
+
+                // 添加入库
+                userDOMapper.insert(userDO);
+
+                // 获取刚刚添加入库的用户 ID
+                Long userId = userDO.getId();
+
+                // 给该用户分配一个默认角色
+                UserRoleDO userRoleDO = UserRoleDO.builder()
+                        .userId(userId)
+                        .roleId(RoleConstants.COMMON_USER_ROLE_ID)
+                        .createTime(LocalDateTime.now())
+                        .updateTime(LocalDateTime.now())
+                        .isDeleted(DeletedEnum.NO.getValue())
+                        .build();
+
+                userRoleDOMapper.insert(userRoleDO);
+
+                // 将该用户的角色 ID 存入 Redis 中
+                List<Long> roles = new ArrayList<>();
+                roles.add(RoleConstants.COMMON_USER_ROLE_ID);
+                String userRoleKey = RedisKeyConstants.buildUserRoleKey(phone);
+                redisTemplate.opsForValue().set(userRoleKey, JsonUtils.toJsonString(roles));
+
+                return userId;
+            } catch (Exception e) {
+                status.setRollbackOnly(); // 标记事务为回滚
+                log.error("==> 系统注册用户异常: ", e);
+                return null;
+            }
+        });
     }
 }

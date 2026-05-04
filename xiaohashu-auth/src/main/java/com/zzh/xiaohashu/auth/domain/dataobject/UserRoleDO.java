@@ -6,13 +6,14 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.time.LocalDateTime;
 import java.util.Date;
 
 @Data
 @AllArgsConstructor
 @NoArgsConstructor
 @Builder
-@TableName("t_user_role") // 1. 映射数据库表名
+@TableName("t_user_role_rel") // 1. 映射数据库表名
 public class UserRoleDO {
     
     @TableId(type = IdType.AUTO) // 2. 主键自增
@@ -23,10 +24,10 @@ public class UserRoleDO {
     private Long roleId;
 
     @TableField(fill = FieldFill.INSERT) // 3. 插入时自动填充时间
-    private Date createTime;
+    private LocalDateTime createTime;
 
     @TableField(fill = FieldFill.INSERT_UPDATE) // 4. 更新时自动填充时间
-    private Date updateTime;
+    private LocalDateTime updateTime;
 
     @TableLogic // 5. 标记为逻辑删除字段
     private Boolean isDeleted;
