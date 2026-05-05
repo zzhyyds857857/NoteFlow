@@ -36,6 +36,10 @@ public class PushRolePermissions2RedisRunner implements ApplicationRunner {
 
     // 权限同步标记 Key
     private static final String PUSH_PERMISSION_FLAG = "push.permission.flag";
+
+    /**
+     * 启动时同步角色权限数据到 Redis 中
+     */
     @Override
     public void run(ApplicationArguments args) {
         log.info("==> 服务启动，开始同步角色权限数据到 Redis 中...");

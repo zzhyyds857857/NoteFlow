@@ -9,6 +9,9 @@ import java.util.concurrent.ThreadPoolExecutor;
 
 @Configuration
 public class ThreadPoolConfig {
+    /**
+     * 线程池配置
+     */
     @Bean(name = "taskExecutor")//显式指定 Bean 的名称 避免多个同类型 Bean 冲突
     public Executor taskExecutor() {
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
