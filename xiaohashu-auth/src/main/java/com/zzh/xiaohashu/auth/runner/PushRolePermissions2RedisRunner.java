@@ -1,7 +1,6 @@
 package com.zzh.xiaohashu.auth.runner;
 
 import cn.hutool.core.collection.CollUtil;
-import cn.hutool.json.JSON;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.zzh.framework.common.util.JsonUtils;
@@ -33,7 +32,7 @@ public class PushRolePermissions2RedisRunner implements ApplicationRunner {
     @Resource
     private RolePermissionDOMapper rolePermissionDOMapper;
     @Resource
-    private RedisTemplate redisTemplate;
+    private RedisTemplate<String, Object> redisTemplate;
 
     // 权限同步标记 Key
     private static final String PUSH_PERMISSION_FLAG = "push.permission.flag";
@@ -61,7 +60,7 @@ public class PushRolePermissions2RedisRunner implements ApplicationRunner {
 
                 // 根据角色 ID, 批量查询出所有角色对应的权限
                 List<RolePermissionDO> rolePermissionDOS = rolePermissionDOMapper.selectByRoleIds(roleIds);
-                // 按角色 ID 分组, 每个角色 ID 对应多个权限 ID
+                // 按角色 ID 分组, 每个角色 ID 对应多个权限 ID（也是主键ID）
                 Map<Long, List<Long>> roleIdPermissionIdsMap = rolePermissionDOS.stream().collect(
                         Collectors.groupingBy(RolePermissionDO::getRoleId,//按指定key把 List 分成多组
                                 Collectors.mapping(RolePermissionDO::getPermissionId, Collectors.toList()))//分组之后，再对组内元素做转换

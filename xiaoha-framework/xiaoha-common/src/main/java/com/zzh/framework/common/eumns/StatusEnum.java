@@ -4,7 +4,6 @@ import lombok.AllArgsConstructor;
 import lombok.Getter;
 
 @Getter
-@AllArgsConstructor
 public enum StatusEnum {
     // 启用
     ENABLE(0),
@@ -12,4 +11,8 @@ public enum StatusEnum {
     DISABLED(1);
 
     private final Integer value;
+
+    StatusEnum(Integer value) {
+        this.value = value;
+    }
 }

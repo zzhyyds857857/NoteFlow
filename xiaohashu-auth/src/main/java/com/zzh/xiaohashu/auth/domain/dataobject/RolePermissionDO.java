@@ -7,13 +7,12 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
-import java.util.Date;
 
 @Data
 @AllArgsConstructor
 @NoArgsConstructor
 @Builder
-@TableName("t_role_permission-rel") // 1. 映射数据库表名（请根据实际表名修改）
+@TableName("t_role_permission_rel") // 1. 映射数据库表名（请根据实际表名修改）
 public class RolePermissionDO {
     
     @TableId(type = IdType.AUTO) // 2. 主键自增策略

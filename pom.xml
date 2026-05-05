@@ -64,6 +64,8 @@
 
     <!-- MyBatis Plus 版本 -->
     <mybatis-plus.version>3.5.5</mybatis-plus.version>
+
+    <nacos-config.version>0.3.0-RC</nacos-config.version>
   </properties>
 
   <!-- 统一依赖管理 -->
@@ -185,6 +187,25 @@
         <version>${sa-token.version}</version>
       </dependency>
 
+      <!-- 此插件需要连接数据库，所以需要依赖 MySQL 驱动 -->
+      <dependency>
+        <groupId>mysql</groupId>
+        <artifactId>mysql-connector-java</artifactId>
+        <version>${mysql-connector-java.version}</version>
+      </dependency>
+
+      <dependency>
+        <groupId>com.google.guava</groupId>
+        <artifactId>guava</artifactId>
+        <version>31.1-jre</version>
+      </dependency>
+
+      <!-- Nacos 配置中心 -->
+      <dependency>
+        <groupId>com.alibaba.boot</groupId>
+        <artifactId>nacos-config-spring-boot-starter</artifactId>
+        <version>${nacos-config.version}</version>
+      </dependency>
     </dependencies>
   </dependencyManagement>
 
@@ -234,20 +255,7 @@
             <!-- 允许覆盖生成的文件 -->
             <overwrite>true</overwrite>
           </configuration>
-          <!-- 此插件需要连接数据库，所以需要依赖 MySQL 驱动 -->
-          <dependencies>
-            <dependency>
-              <groupId>mysql</groupId>
-              <artifactId>mysql-connector-java</artifactId>
-              <version>${mysql-connector-java.version}</version>
-            </dependency>
 
-            <dependency>
-              <groupId>com.google.guava</groupId>
-              <artifactId>guava</artifactId>
-              <version>31.1-jre</version>
-            </dependency>
-          </dependencies>
         </plugin>
 
       </plugins>
