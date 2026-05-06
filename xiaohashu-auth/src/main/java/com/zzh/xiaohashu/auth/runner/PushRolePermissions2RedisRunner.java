@@ -59,50 +59,52 @@ public class PushRolePermissions2RedisRunner implements ApplicationRunner {
             List<RoleDO> roleDOS = roleDOMapper.selectEnabledList();
 
             if (CollUtil.isNotEmpty(roleDOS)) {
-                // 拿到所有角色的ID map遍历元素做转换
-                List<Long> roleIds = roleDOS.stream().map(RoleDO::getId).toList();
+                // 拿到所有角色的ID
+                List<Long> roleIds = roleDOS.stream().map(RoleDO::getId).toList();//map遍历元素做转换
 
                 // 根据角色 ID, 批量查询出所有角色对应的权限
                 List<RolePermissionDO> rolePermissionDOS = rolePermissionDOMapper.selectByRoleIds(roleIds);
                 // 按角色 ID 分组, 每个角色 ID 对应多个权限 ID（也是主键ID）
                 Map<Long, List<Long>> roleIdPermissionIdsMap = rolePermissionDOS.stream().collect(
-                        Collectors.groupingBy(RolePermissionDO::getRoleId,//按指定key把 List 分成多组
-                                Collectors.mapping(RolePermissionDO::getPermissionId, Collectors.toList()))//分组之后，再对组内元素做转换
+                        Collectors.groupingBy(RolePermissionDO::getRoleId,//groupingBy按指定key把 List 分成多组
+                                Collectors.mapping(RolePermissionDO::getPermissionId, Collectors.toList()))//mapping分组之后，再对组内元素做转换
                 );
 
                 // 查询 APP 端所有被启用的权限
                 List<PermissionDO> permissionDOS = permissionDOMapper.selectAppEnabledList();
                 // 权限 ID - 权限 DO
                 Map<Long, PermissionDO> permissionIdDOMap = permissionDOS.stream().collect(
-                        Collectors.toMap(PermissionDO::getId, permissionDO -> permissionDO)//List 直接转 Map，自己指定key和value
+                        Collectors.toMap(PermissionDO::getId, permissionDO -> permissionDO)//toMap List 直接转 Map，自己指定key和value
                 );
 
                 // 组织 角色ID-权限 关系
-                Map<Long, List<PermissionDO>> roleIdPermissionDOMap = Maps.newHashMap();
+                Map<String, List<String>> roleIdPermissionDOMap = Maps.newHashMap();
 
                 // 循环所有角色
                 roleDOS.forEach(roleDO -> {
                     // 当前角色 ID
                     Long roleId = roleDO.getId();
+                    // 当前角色 roleKey
+                    String roleKey = roleDO.getRoleKey();//common_user
                     // 当前角色 ID 对应的权限 ID 集合
                     List<Long> permissionIds = roleIdPermissionIdsMap.get(roleId);
                     if (CollUtil.isNotEmpty(permissionIds)) {
-                        List<PermissionDO> perDOS = Lists.newArrayList();
+                        List<String> permissionKeys = Lists.newArrayList();
                         permissionIds.forEach(permissionId -> {
                             // 根据权限 ID 获取具体的权限 DO 对象
                             PermissionDO permissionDO = permissionIdDOMap.get(permissionId);
-                            if (Objects.nonNull(permissionDO)) {
-                                perDOS.add(permissionDO);
-                            }
+                            permissionKeys.add(permissionDO.getPermissionKey());//["app:note:publish", "app:comment:publish"]
                         });
-                        roleIdPermissionDOMap.put(roleId, perDOS);
+                        roleIdPermissionDOMap.put(roleKey, permissionKeys);
                     }
                 });
 
                 // 同步至 Redis 中，方便后续网关查询鉴权使用
-                roleIdPermissionDOMap.forEach((roleId, permissions) -> {
-                    String key = RedisKeyConstants.buildRolePermissionsKey(roleId);
+                roleIdPermissionDOMap.forEach((roleKey, permissions) -> {
+                    String key = RedisKeyConstants.buildRolePermissionsKey(roleKey);
                     redisTemplate.opsForValue().set(key, JsonUtils.toJsonString(permissions));
+                    //role:permissions:common_user
+                    //["app:note:publish", "app:comment:publish"]
                 });
             }
 

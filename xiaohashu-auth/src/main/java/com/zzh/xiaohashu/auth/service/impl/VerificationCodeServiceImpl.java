@@ -57,13 +57,13 @@ public class VerificationCodeServiceImpl implements VerificationCodeService {
         taskExecutor.submit(()->{
             String signName = "速通互联验证码"; // 签名，个人测试签名无法修改
             String templateCode = "100001"; // 短信模板编码
-            // 短信模板参数，code 表示要发送的验证码；min 表示验证码有时间时长，即 3 分钟
-            String templateParam = String.format("{\"code\":\"%s\",\"min\":\"3\"}", verificationCode);
+            // 短信模板参数，code 表示要发送的验证码；min 表示验证码有时间时长，即 15 分钟
+            String templateParam = String.format("{\"code\":\"%s\",\"min\":\"15\"}", verificationCode);
             aliyunSmsHelper.sendMessage(signName, templateCode, phone, templateParam);
         });
 
-        // 存储验证码到 redis, 并设置过期时间为 3 分钟
-        redisTemplate.opsForValue().set(key, verificationCode, 3, TimeUnit.MINUTES);
+        // 存储验证码到 redis, 并设置过期时间为 15 分钟
+        redisTemplate.opsForValue().set(key, verificationCode, 15, TimeUnit.MINUTES);
 
         return Response.success();
     }

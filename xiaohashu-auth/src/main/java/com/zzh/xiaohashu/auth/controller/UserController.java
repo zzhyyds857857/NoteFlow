@@ -1,5 +1,6 @@
 package com.zzh.xiaohashu.auth.controller;
 
+import com.zzh.framework.biz.operationlog.aspect.ApiOperationLog;
 import com.zzh.framework.common.response.Response;
 import com.zzh.xiaohashu.auth.model.dto.user.UserLoginReqDTO;
 import com.zzh.xiaohashu.auth.service.UserService;
@@ -18,7 +19,17 @@ public class UserController {
     @Resource
     private UserService userService;//Proxy 代理对象
     @PostMapping("/login")
+    @ApiOperationLog(description = "用户登录/注册")
     public Response<String> loginAndRegister(@Validated @RequestBody UserLoginReqDTO userLoginReqDTO) {
         return userService.loginAndRegister(userLoginReqDTO);
+    }
+
+    @PostMapping("/logout")
+    @ApiOperationLog(description = "用户登出")
+    public Response<String> logout() {
+
+        // todo 账号退出登录逻辑待实现
+
+        return Response.success();
     }
 }

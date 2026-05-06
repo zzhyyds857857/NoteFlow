@@ -189,24 +189,10 @@
         <version>${sa-token.version}</version>
       </dependency>
 
-      <!-- 此插件需要连接数据库，所以需要依赖 MySQL 驱动 -->
       <dependency>
-        <groupId>mysql</groupId>
-        <artifactId>mysql-connector-java</artifactId>
-        <version>${mysql-connector-java.version}</version>
-      </dependency>
-
-      <dependency>
-        <groupId>com.google.guava</groupId>
-        <artifactId>guava</artifactId>
-        <version>31.1-jre</version>
-      </dependency>
-
-      <!-- Nacos 配置中心 -->
-      <dependency>
-        <groupId>com.alibaba.boot</groupId>
-        <artifactId>nacos-config-spring-boot-starter</artifactId>
-        <version>${nacos-config.version}</version>
+        <groupId>cn.dev33</groupId>
+        <artifactId>sa-token-reactor-spring-boot3-starter</artifactId>
+        <version>${sa-token.version}</version>
       </dependency>
     </dependencies>
   </dependencyManagement>
@@ -257,7 +243,14 @@
             <!-- 允许覆盖生成的文件 -->
             <overwrite>true</overwrite>
           </configuration>
-
+          <dependencies>
+            <!-- 此插件需要连接数据库，所以需要依赖 MySQL 驱动 -->
+            <dependency>
+              <groupId>com.mysql</groupId>
+              <artifactId>mysql-connector-j</artifactId>
+              <version>${mysql-connector-java.version}</version>
+            </dependency>
+          </dependencies>
         </plugin>
 
       </plugins>

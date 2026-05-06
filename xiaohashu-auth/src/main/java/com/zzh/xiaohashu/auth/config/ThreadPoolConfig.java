@@ -13,7 +13,7 @@ public class ThreadPoolConfig {
      * 线程池配置
      */
     @Bean(name = "taskExecutor")//显式指定 Bean 的名称 避免多个同类型 Bean 冲突
-    public Executor taskExecutor() {
+    public ThreadPoolTaskExecutor taskExecutor() {
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
         // 核心线程数
         executor.setCorePoolSize(10);

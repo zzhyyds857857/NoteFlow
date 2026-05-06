@@ -14,4 +14,6 @@ public interface RoleDOMapper extends BaseMapper<RoleDO> {
      * @return
      */
     List<RoleDO> selectEnabledList();
+
+    RoleDO selectByPrimaryKey(Long id);
 }

@@ -10,8 +10,10 @@ import com.zzh.framework.common.response.Response;
 import com.zzh.framework.common.util.JsonUtils;
 import com.zzh.xiaohashu.auth.constant.RedisKeyConstants;
 import com.zzh.xiaohashu.auth.constant.RoleConstants;
+import com.zzh.xiaohashu.auth.domain.dataobject.RoleDO;
 import com.zzh.xiaohashu.auth.domain.dataobject.UserDO;
 import com.zzh.xiaohashu.auth.domain.dataobject.UserRoleDO;
+import com.zzh.xiaohashu.auth.domain.mapper.RoleDOMapper;
 import com.zzh.xiaohashu.auth.domain.mapper.UserDOMapper;
 import com.zzh.xiaohashu.auth.domain.mapper.UserRoleDOMapper;
 import com.zzh.xiaohashu.auth.enums.LoginTypeEnum;
@@ -43,6 +45,8 @@ public class UserServiceImpl implements UserService {
     private UserRoleDOMapper userRoleDOMapper;
     @Resource
     private TransactionTemplate transactionTemplate;//编程式事务
+    @Resource
+    private RoleDOMapper roleDOMapper;
 
     @Override
     public Response<String> loginAndRegister(UserLoginReqDTO userLoginReqDTO) {
@@ -147,10 +151,12 @@ public class UserServiceImpl implements UserService {
 
                 userRoleDOMapper.insert(userRoleDO);
 
-                // 将该用户的角色 ID 存入 Redis 中
-                List<Long> roles = new ArrayList<>();
-                roles.add(RoleConstants.COMMON_USER_ROLE_ID);
-                String userRoleKey = RedisKeyConstants.buildUserRoleKey(phone);
+                RoleDO roleDO = roleDOMapper.selectByPrimaryKey(RoleConstants.COMMON_USER_ROLE_ID);
+
+                // 将该用户的角色 ID 存入 Redis 中，指定初始容量为 1，这样可以减少在扩容时的性能开销
+                List<String> roles = new ArrayList<>(1);
+                roles.add(roleDO.getRoleKey());
+                String userRoleKey = RedisKeyConstants.buildUserRoleKey(userId);
                 redisTemplate.opsForValue().set(userRoleKey, JsonUtils.toJsonString(roles));
 
                 return userId;

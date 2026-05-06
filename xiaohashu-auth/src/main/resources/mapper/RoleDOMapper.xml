@@ -7,4 +7,9 @@
         from t_role
         where status = 0 and is_deleted = 0
     </select>
+    <select id="selectByPrimaryKey" resultType="com.zzh.xiaohashu.auth.domain.dataobject.RoleDO">
+        select *
+        from t_role
+        where id = #{id}
+    </select>
 </mapper>
