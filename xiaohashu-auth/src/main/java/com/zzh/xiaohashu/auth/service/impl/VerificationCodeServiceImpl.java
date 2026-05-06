@@ -27,7 +27,7 @@ public class VerificationCodeServiceImpl implements VerificationCodeService {
     private AliyunSmsHelper aliyunSmsHelper;
 
     @Override
-    public Response<?> send(SendVerificationCodeReqDTO sendVerificationCodeReqDTO) {
+    public Response<Void> send(SendVerificationCodeReqDTO sendVerificationCodeReqDTO) {
         /**
          * 1. 校验手机号
          * 2. 验证码是否已发送

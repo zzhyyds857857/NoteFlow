@@ -9,5 +9,5 @@ public interface VerificationCodeService {
      * @param sendVerificationCodeReqDTO
      * @return
      */
-    Response<?> send(SendVerificationCodeReqDTO sendVerificationCodeReqDTO);
+    Response<Void> send(SendVerificationCodeReqDTO sendVerificationCodeReqDTO);
 }

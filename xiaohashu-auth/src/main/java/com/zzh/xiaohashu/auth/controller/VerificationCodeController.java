@@ -19,7 +19,7 @@ public class VerificationCodeController {
 
     @PostMapping("/verification/code/send")
     @ApiOperationLog(description = "发送短信验证码")
-    public Response<?> send(@Validated @RequestBody SendVerificationCodeReqDTO sendVerificationCodeReqDTO){//触发自动校验方法入参字段是否合法
+    public Response<Void> send(@Validated @RequestBody SendVerificationCodeReqDTO sendVerificationCodeReqDTO){//触发自动校验方法入参字段是否合法
         return verificationCodeService.send(sendVerificationCodeReqDTO);
     }
 
