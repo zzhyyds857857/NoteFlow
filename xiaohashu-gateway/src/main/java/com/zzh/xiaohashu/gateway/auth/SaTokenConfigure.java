@@ -40,10 +40,6 @@ public class SaTokenConfigure {
                     SaRouter.match("/orders/**", r -> StpUtil.checkPermission("orders"));*/
 
                     // 更多匹配 ...  */
-                })
-                .setError(e -> {
-                    log.error("==> Sa-Token 鉴权异常: {}", e.getMessage());
-                    return SaResult.error(e.getMessage());
                 });
     }
 }
