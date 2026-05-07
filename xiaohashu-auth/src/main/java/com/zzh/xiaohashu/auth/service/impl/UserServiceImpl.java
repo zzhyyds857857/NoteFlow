@@ -3,6 +3,7 @@ package com.zzh.xiaohashu.auth.service.impl;
 import cn.dev33.satoken.stp.SaTokenInfo;
 import cn.dev33.satoken.stp.StpUtil;
 import com.google.common.base.Preconditions;
+import com.zzh.framework.biz.context.LoginUserContextHolder;
 import com.zzh.framework.common.eumns.DeletedEnum;
 import com.zzh.framework.common.eumns.StatusEnum;
 import com.zzh.framework.common.exception.BizException;
@@ -111,13 +112,24 @@ public class UserServiceImpl implements UserService {
 
     /**
      * 退出登录
-     * @param userId
      * @return
      */
     @Override
-    public Response<Void> logout(Long userId) {
-        // 退出登录 (指定用户 ID)
+    public Response<Void> logout() {
+        // 1. 从 ThreadLocal 拿 userId（你自己的上下文）
+        Long userId = LoginUserContextHolder.getUserId();
+
+        // 2. 关键：如果 userId 为空，直接返回，不执行登出
+        if (userId == null) {
+            log.info("用户未登录，无需登出");
+            return Response.success();
+        }
+
+        log.info("==> 用户退出登录, userId: {}", userId);
+
+        // 3. 按 userId 登出（安全）
         StpUtil.logout(userId);
+
         return Response.success();
     }
 

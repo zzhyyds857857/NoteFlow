@@ -22,8 +22,8 @@ public class UserController {
     }
 
     @PostMapping("/logout")
-    @ApiOperationLog(description = "用户登出")
-    public Response<Void> logout(@RequestHeader("userId") String userId) {
-        return userService.logout(Long.valueOf(userId));
+    @ApiOperationLog(description = "账号登出")
+    public Response<Void> logout() {
+        return userService.logout();
     }
 }
