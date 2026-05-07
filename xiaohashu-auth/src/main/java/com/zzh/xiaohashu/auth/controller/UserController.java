@@ -2,6 +2,7 @@ package com.zzh.xiaohashu.auth.controller;
 
 import com.zzh.framework.biz.operationlog.aspect.ApiOperationLog;
 import com.zzh.framework.common.response.Response;
+import com.zzh.xiaohashu.auth.model.dto.user.UpdatePasswordReqDTO;
 import com.zzh.xiaohashu.auth.model.dto.user.UserLoginReqDTO;
 import com.zzh.xiaohashu.auth.service.UserService;
 import jakarta.annotation.Resource;
@@ -25,5 +26,11 @@ public class UserController {
     @ApiOperationLog(description = "账号登出")
     public Response<Void> logout() {
         return userService.logout();
+    }
+
+    @PostMapping("/password/update")
+    @ApiOperationLog(description = "修改密码")
+    public Response<?> updatePassword(@Validated @RequestBody UpdatePasswordReqDTO updatePasswordReqDTO) {
+        return userService.updatePassword(updatePasswordReqDTO);
     }
 }

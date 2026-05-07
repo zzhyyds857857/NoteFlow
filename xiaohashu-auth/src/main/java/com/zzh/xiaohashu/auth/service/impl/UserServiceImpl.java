@@ -19,12 +19,14 @@ import com.zzh.xiaohashu.auth.domain.mapper.UserDOMapper;
 import com.zzh.xiaohashu.auth.domain.mapper.UserRoleDOMapper;
 import com.zzh.xiaohashu.auth.enums.LoginTypeEnum;
 import com.zzh.xiaohashu.auth.enums.ResponseCodeEnum;
+import com.zzh.xiaohashu.auth.model.dto.user.UpdatePasswordReqDTO;
 import com.zzh.xiaohashu.auth.model.dto.user.UserLoginReqDTO;
 import com.zzh.xiaohashu.auth.service.UserService;
 import io.micrometer.common.util.StringUtils;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -48,6 +50,8 @@ public class UserServiceImpl implements UserService {
     private TransactionTemplate transactionTemplate;//编程式事务
     @Resource
     private RoleDOMapper roleDOMapper;
+    @Resource
+    private PasswordEncoder passwordEncoder;
 
     @Override
     public Response<String> loginAndRegister(UserLoginReqDTO userLoginReqDTO) {
@@ -94,8 +98,27 @@ public class UserServiceImpl implements UserService {
                 break;
 
             case PASSWORD:
-                // todo
+                String password = userLoginReqDTO.getPassword();
+                // 根据手机号查询
+                UserDO userDO1 = userDOMapper.selectByPhone(phone);
 
+                // 判断该手机号是否注册
+                if (Objects.isNull(userDO1)) {
+                    throw new BizException(ResponseCodeEnum.USER_NOT_FOUND);
+                }
+
+                // 拿到密文密码
+                String encodePassword = userDO1.getPassword();
+
+                // 匹配密码是否一致
+                boolean isPasswordCorrect = passwordEncoder.matches(password, encodePassword);
+
+                // 如果不正确，则抛出业务异常，提示用户名或者密码不正确
+                if (!isPasswordCorrect) {
+                    throw new BizException(ResponseCodeEnum.PHONE_OR_PASSWORD_ERROR);
+                }
+
+                userId = userDO1.getId();
                 break;
             default:
                 break;
@@ -134,6 +157,26 @@ public class UserServiceImpl implements UserService {
     }
 
     /**
+     * 修改密码
+     * @param updatePasswordReqDTO
+     * @return
+     */
+    @Override
+    public Response<Void> updatePassword(UpdatePasswordReqDTO updatePasswordReqDTO) {
+        String newPassword = updatePasswordReqDTO.getNewPassword();
+        String encodePassword = passwordEncoder.encode(newPassword);
+        Long userId = LoginUserContextHolder.getUserId();
+        UserDO userDO = UserDO.builder()
+                .id(userId)
+                .password(encodePassword)
+                .updateTime(LocalDateTime.now())
+                .build();
+        userDOMapper.updateById(userDO);
+
+        return Response.success();
+    }
+
+    /**
      * 注册用户
      * @param phone
      * @return
@@ -148,10 +191,15 @@ public class UserServiceImpl implements UserService {
             try {
                 // 获取全局自增的小哈书 ID 如果key不存在，Redis会先将其设为0，然后执行+1操作
                 Long xiaohashuId = redisTemplate.opsForValue().increment(RedisKeyConstants.XIAOHASHU_ID_GENERATOR_KEY);
+                
+                String defaultPassword = "123456";
+                String encodedPassword = passwordEncoder.encode(defaultPassword);
+                
                 UserDO userDO = UserDO.builder()
                         .phone(phone)
                         .xiaohashuId(String.valueOf(xiaohashuId))// 自动生成小红书号 ID
                         .nickname("小红薯" + xiaohashuId)// 自动生成昵称, 如：小红薯10000
+                        .password(encodedPassword)
                         .status(StatusEnum.ENABLE.getValue())// 状态为启用
                         .createTime(LocalDateTime.now())
                         .updateTime(LocalDateTime.now())

@@ -14,4 +14,5 @@ public interface UserDOMapper extends BaseMapper<UserDO> {
      * @return 用户信息
      */
     UserDO selectByPhone(@Param("phone") String phone);
+
 }
