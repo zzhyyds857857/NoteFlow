@@ -16,12 +16,14 @@ public class FileServiceImpl implements FileService {
     //找到由 getFileStrategy() 方法创建的 Bean（实际是某个具体实现类的实例）
     //将该 Bean 的引用赋值给 fileStrategy 字段
 
+    private static final String BUCKET_NAME = "xiaohashu";
+
     @Override
     public Response<?> uploadFile(MultipartFile file) {
-        // 上传文件到
-        fileStrategy.uploadFile(file, "xiaohashu");
+        // 上传文件
+        String url = fileStrategy.uploadFile(file, BUCKET_NAME);
 
-        return Response.success();
+        return Response.success(url);
     }
     //1. 应用启动
     //   ↓
