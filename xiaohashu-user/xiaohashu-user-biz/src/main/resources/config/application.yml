@@ -7,3 +7,23 @@ spring:
 storage:
   type: aliyun # 对象存储类型
 
+# MyBatis Plus 配置
+mybatis-plus:
+  # Mapper XML 文件路径
+  mapper-locations: classpath:/mapper/**/*.xml
+  # 实体类扫描路径
+  type-aliases-package: com.zzh.xiaohashu.user.biz.domain.dataobject
+  configuration:
+    # 驼峰命名转换
+    map-underscore-to-camel-case: true
+  global-config:
+    db-config:
+      # 主键类型（AUTO 自增）
+      id-type: AUTO
+      # 逻辑删除字段
+      logic-delete-field: isDeleted
+      # 逻辑删除值
+      logic-delete-value: 1
+      # 逻辑未删除值
+      logic-not-delete-value: 0
+
