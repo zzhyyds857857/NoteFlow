@@ -1,0 +1,76 @@
+package com.zzh.xiaohashu.user.biz.enums;
+
+import com.zzh.framework.common.exception.BaseExceptionInterface;
+import lombok.AllArgsConstructor;
+import lombok.Getter;
+
+/**
+ * 用户模块响应码枚举
+ * <p>
+ * 错误码规范：
+ * - USER-10xxx: 通用异常（系统错误、参数错误等）
+ * - USER-20xxx: 业务异常（用户相关操作）
+ * </p>
+ *
+ * @author zzh
+ * @date 2026-05-08
+ */
+@Getter
+@AllArgsConstructor
+public enum ResponseCodeEnum implements BaseExceptionInterface {
+
+    // ==================== 通用异常状态码 (10xxx) ====================
+
+    /**
+     * 系统内部错误
+     */
+    SYSTEM_ERROR("USER-10000", "出错啦，后台小哥正在努力修复中..."),
+
+    /**
+     * 参数校验失败
+     */
+    PARAM_NOT_VALID("USER-10001", "参数错误"),
+
+    // ==================== 业务异常状态码 (20xxx) ====================
+
+    /**
+     * 用户不存在
+     */
+    USER_NOT_FOUND("USER-20000", "用户不存在"),
+
+    /**
+     * 用户名已存在
+     */
+    USERNAME_ALREADY_EXISTS("USER-20001", "用户名已存在"),
+
+    /**
+     * 手机号已注册
+     */
+    PHONE_ALREADY_REGISTERED("USER-20002", "手机号已注册"),
+
+    /**
+     * 邮箱已注册
+     */
+    EMAIL_ALREADY_REGISTERED("USER-20003", "邮箱已注册"),
+
+    /**
+     * 密码错误
+     */
+    PASSWORD_ERROR("USER-20004", "密码错误"),
+
+    /**
+     * 用户状态异常（被禁用/锁定）
+     */
+    USER_STATUS_ABNORMAL("USER-20005", "用户状态异常，请联系管理员"),
+    ;
+
+    /**
+     * 错误码（用于前端识别具体错误类型）
+     */
+    private final String errorCode;
+
+    /**
+     * 错误信息（展示给用户的友好提示）
+     */
+    private final String errorMessage;
+}

@@ -1,7 +1,9 @@
 package com.zzh.xiaohashu.oss.biz.strategy.impl;
 
 import cn.hutool.core.lang.UUID;
+import com.zzh.framework.common.exception.BizException;
 import com.zzh.xiaohashu.oss.biz.config.MinioProperties;
+import com.zzh.xiaohashu.oss.biz.enums.ResponseCodeEnum;
 import com.zzh.xiaohashu.oss.biz.strategy.FileStrategy;
 import io.minio.MinioClient;
 import io.minio.PutObjectArgs;
@@ -23,7 +25,7 @@ public class MinioFileStrategy implements FileStrategy {
         // 判断文件是否为空
         if (file == null || file.getSize() == 0) {
             log.error("==> 上传文件异常：文件大小为空 ...");
-            throw new RuntimeException("文件大小不能为空");
+            throw new BizException(ResponseCodeEnum.FILE_EMPTY);
         }
 
         // 文件的原始名称

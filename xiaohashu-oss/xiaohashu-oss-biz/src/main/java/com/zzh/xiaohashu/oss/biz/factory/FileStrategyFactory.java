@@ -1,5 +1,7 @@
 package com.zzh.xiaohashu.oss.biz.factory;
 
+import com.zzh.framework.common.exception.BizException;
+import com.zzh.xiaohashu.oss.biz.enums.ResponseCodeEnum;
 import com.zzh.xiaohashu.oss.biz.strategy.FileStrategy;
 import com.zzh.xiaohashu.oss.biz.strategy.impl.AliyunOSSFileStrategy;
 import com.zzh.xiaohashu.oss.biz.strategy.impl.MinioFileStrategy;
@@ -25,6 +27,6 @@ public class FileStrategyFactory {
             return new AliyunOSSFileStrategy();
         }
 
-        throw new IllegalArgumentException("不可用的存储类型");
+        throw new BizException(ResponseCodeEnum.FILE_TYPE_NOT_ALLOWED);
     }
 }
