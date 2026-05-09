@@ -1,10 +1,15 @@
 package com.zzh.xiaohashu.user.biz;
 
 import com.baomidou.mybatisplus.generator.FastAutoGenerator;
-import com.baomidou.mybatisplus.generator.config.rules.DbColumnType;
 import com.baomidou.mybatisplus.generator.config.rules.NamingStrategy;
 import com.baomidou.mybatisplus.generator.engine.VelocityTemplateEngine;
 
+/**
+ * 代码生成器
+ *
+ * @author zzh
+ * @date 2022/3/21
+ */
 public class CodeGenerator {
 
     public static void main(String[] args) {
@@ -17,27 +22,33 @@ public class CodeGenerator {
                     builder.author("zzh")
                             .outputDir("D:/xiaohashu/xiaohashu/xiaohashu-user/xiaohashu-user-biz/src/main/java")
                             .commentDate("yyyy-MM-dd")
-                            .disableOpenDir();
+                            .disableOpenDir();// 不自动打开文件夹
                 })
                 .packageConfig(builder -> {
                     builder.parent("com.zzh.xiaohashu.user.biz")
-                            .entity("domain.dataobject")
-                            .mapper("domain.mapper");
+                            .entity("domain.dataobject")// DO 放在这
+                            .mapper("domain.mapper");// Mapper 放在这
                 })
                 .strategyConfig(builder -> {
-                    builder.addInclude("t_user")
-                            .addTablePrefix("t_")
+                    builder.addInclude("t_user", "t_role", "t_permission", "t_user_role_rel")
+                            .addTablePrefix("t_")// 去掉表前缀 t_
                             .entityBuilder()
-                            .enableLombok()
+                            .enableLombok()// 开启 lombok
                             .enableTableFieldAnnotation()
-                            .logicDeleteColumnName("is_deleted")
+                            .logicDeleteColumnName("is_deleted")// 逻辑删除字段
                             .naming(NamingStrategy.underline_to_camel)
                             .columnNaming(NamingStrategy.underline_to_camel)
-                            .formatFileName("%sDO")
+                            .formatFileName("%sDO")// UserDO
                             .enableFileOverride()
                             .mapperBuilder()
-                            .formatMapperFileName("%sDOMapper")
+                            .formatMapperFileName("%sDOMapper")// UserDOMapper
                             .enableFileOverride();
+                })
+                .templateConfig(builder -> {
+                    builder.xml(null)
+                           .service(null)
+                           .serviceImpl(null)
+                           .controller(null);
                 })
                 .templateEngine(new VelocityTemplateEngine())
                 .execute();

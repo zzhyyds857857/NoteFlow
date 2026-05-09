@@ -62,6 +62,12 @@ public enum ResponseCodeEnum implements BaseExceptionInterface {
      * 用户状态异常（被禁用/锁定）
      */
     USER_STATUS_ABNORMAL("USER-20005", "用户状态异常，请联系管理员"),
+
+
+    NICK_NAME_VALID_FAIL("USER-20006", "昵称请设置2-24个字符，不能使用@《/等特殊字符"),
+    XIAOHASHU_ID_VALID_FAIL("USER-20007", "小哈书号请设置6-15个字符，仅可使用英文（必须）、数字、下划线"),
+    SEX_VALID_FAIL("USER-20008", "性别错误"),
+    INTRODUCTION_VALID_FAIL("USER-20004", "个人简介请设置1-100个字符"),
     ;
 
     /**

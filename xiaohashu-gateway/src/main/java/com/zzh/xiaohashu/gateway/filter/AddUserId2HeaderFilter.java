@@ -1,9 +1,11 @@
 package com.zzh.xiaohashu.gateway.filter;
 
+import cn.dev33.satoken.reactor.context.SaReactorSyncHolder;
 import cn.dev33.satoken.stp.StpUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.cloud.gateway.filter.GlobalFilter;
+import org.springframework.core.Ordered;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
@@ -15,42 +17,56 @@ import reactor.core.publisher.Mono;
  */
 @Slf4j
 @Component
-public class AddUserId2HeaderFilter implements GlobalFilter {//这是一个全局过滤器接口，会对所有通过网关的请求生效
+public class AddUserId2HeaderFilter implements GlobalFilter, Ordered { // 实现 Ordered
 
     /**
      * 请求头中，用户 ID 的键
      */
     private static final String HEADER_USER_ID = "userId";
 
+    // ==========================================
+    //优先级必须最高！！！
+    // ==========================================
+    @Override
+    public int getOrder() {
+        return -100; //优先级设为负数，确保在所有业务逻辑之前执行
+    }
+
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
-        //表示当前的 HTTP 请求和响应的上下文，包括请求头、请求体、响应头、响应体等信息。可以通过它来获取和修改请求和响应
-        //代表网关过滤器链，通过调用 chain.filter(exchange) 方法可以将请求传递给下一个过滤器进行处理。
-        log.info("==================> TokenConvertFilter");
+        log.info("==================> TokenConvertFilter 开始");
 
-        // 用户 ID
-        Long userId=null;
+        //将请求上下文绑定到 Sa-Token
+        SaReactorSyncHolder.setContext(exchange);//把当前的请求上下文（包含 Header、Cookie 等）“塞”给 Sa-Token
+
+
         try {
+            //检查是否登录
+            if (!StpUtil.isLogin()) {
+                log.warn("## 用户未登录，直接放行");
+                return chain.filter(exchange);
+            }
+
             // 获取当前登录用户的 ID
-            userId = StpUtil.getLoginIdAsLong();
+            Long userId = StpUtil.getLoginIdAsLong();
+            log.info("## 成功获取用户 ID: {}", userId);
+
+            // 将 userId 添加到请求头
+            ServerWebExchange newExchange = exchange.mutate()//WebFlux（异步）=网关 的请求对象是不可变的。要加 Header，必须通过 mutate() 创建一个新副本，把userId塞进 Header 里。
+                    .request(builder -> builder.header(HEADER_USER_ID, String.valueOf(userId)))
+                    .build();
+
+            log.info("## 已添加 userId 到请求头: {}", userId);
+
+            return chain.filter(newExchange);//带着新加的 Header 继续往下走，最终转发给微服务。
+
         } catch (Exception e) {
+            log.error("## Sa-Token 处理异常: ", e);
             // 若没有登录，则直接放行
             return chain.filter(exchange);
+        } finally {
+            //清理上下文，防止内存泄漏 因为WebFlux线程是复用的
+            SaReactorSyncHolder.clearContext();
         }
-
-        log.info("## 当前登录的用户 ID: {}", userId);
-        Long finalUserId = userId;//等价于 final
-        //局部变量在栈，方法结束就销毁Lambda 在堆，可能延后/异步执行
-        //Java会把局部变量拷贝给Lambda 为了防止拷贝值与原值不一致，强制要求变量不可变
-        //所以必须是 final 或 effectively final
-
-        ServerWebExchange newExchange = exchange.mutate()//创建一个ServerWebExchange.Builder对象 基于当前的 exchange进行复制 可以在Builder上进行各种修改
-                .request(builder -> builder.header(HEADER_USER_ID, String.valueOf(finalUserId))) // 将用户 ID 设置到请求头中
-                //修改请求 这是一个Lambda 表达式，接收一个RequestDecorator类型的builder参数 添加请求头 Key "userId" Value 用户ID转换成的字符串
-                .build();
-
-        // 将请求传递给过滤器链中的下一个过滤器进行处理。没有对请求进行任何修改。
-        return chain.filter(newExchange);
-        //下游服务可以通过请求头获取 userId
     }
 }

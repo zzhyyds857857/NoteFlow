@@ -27,16 +27,16 @@ public class SaTokenConfigure {
                 .addInclude("/**")    /* 拦截全部path */
                 // 鉴权方法：每次访问进入
                 .setAuth(obj -> {
-                    // 登录校验 -- 拦截所有路由，并排除/user/doLogin 用于开放登录
+                    // 登录校验 -- 拦截所有路由，并排除/user/login 用于开放登录
                     SaRouter.match("/**")
-                            .notMatch("/auth/user/login") // 排除登录接口
+                            .notMatch("/auth/login") // 排除登录接口
                             .notMatch("/auth/verification/code/send") // 排除验证码发送接口
                             .check(r -> StpUtil.checkLogin()) // 方法校验是否已经登录
                     ;
 
                     // 权限认证 -- 不同模块, 校验不同权限
                     //SaRouter.match("/auth/user/**", r -> StpUtil.checkPermission("user"));
-                    SaRouter.match("/auth/user/logout", r -> StpUtil.checkPermission("app:note:publish"));
+                    SaRouter.match("/auth/logout", r -> StpUtil.checkPermission("app:note:publish"));
                     //SaRouter.match("/auth/user/logout", r -> StpUtil.checkRole("admin"));
                     /*SaRouter.match("/admin/**", r -> StpUtil.checkPermission("admin"));
                     SaRouter.match("/goods/**", r -> StpUtil.checkPermission("goods"));
