@@ -95,6 +95,10 @@
             <artifactId>xiaoha-spring-boot-starter-jackson</artifactId>
         </dependency>
 
+        <dependency>
+            <groupId>com.zzh</groupId>
+            <artifactId>xiaohashu-oss-api</artifactId>
+        </dependency>
 
     </dependencies>
 

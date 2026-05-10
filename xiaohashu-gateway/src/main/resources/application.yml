@@ -4,18 +4,20 @@ spring:
   cloud:
     gateway:
       routes:
-        - id: auth
-          uri: lb://xiaohashu-auth
+        - id: auth              # 路由唯一标识符
+          uri: lb://xiaohashu-auth  # 目标服务地址（lb表示负载均衡）
+          predicates: # 断言条件（匹配规则）
+            - Path=/auth/**     # 匹配以 /auth/ 开头的所有路径
+          filters: # 过滤器
+            - StripPrefix=1     # 去掉路径的第一部分前缀
+
+        - id: user              # 用户服务路由
+          uri: lb://xiaohashu-user  # 指向用户服务
           predicates:
-            - Path=/auth/**
+            - Path=/user/**     # 匹配以 /user/ 开头的所有路径
           filters:
-            - StripPrefix=1
-        - id: user
-          uri: lb://xiaohashu-user
-          predicates:
-            - Path=/user/**
-          filters:
-            - StripPrefix=1
+            - StripPrefix=1     # 去掉路径的第一部分前缀
+
   data:
     redis:
       database: 0 # Redis 数据库索引（默认为 0）

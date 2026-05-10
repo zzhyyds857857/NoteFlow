@@ -249,6 +249,13 @@
         <version>${jaxb-runtime.version}</version>
       </dependency>
 
+      <dependency>
+        <groupId>com.zzh</groupId>
+        <artifactId>xiaohashu-oss-api</artifactId>
+        <version>${revision}</version>
+      </dependency>
+
+
     </dependencies>
   </dependencyManagement>
 
