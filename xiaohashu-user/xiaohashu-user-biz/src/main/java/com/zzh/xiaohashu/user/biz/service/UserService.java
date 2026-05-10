@@ -1,7 +1,11 @@
 package com.zzh.xiaohashu.user.biz.service;
 
 import com.zzh.framework.common.response.Response;
+import com.zzh.xiaohashu.user.dto.req.FindUserByPhoneReqDTO;
+import com.zzh.xiaohashu.user.dto.req.RegisterUserReqDTO;
 import com.zzh.xiaohashu.user.biz.model.dto.UpdateUserInfoReqDTO;
+import com.zzh.xiaohashu.user.dto.req.UpdateUserPasswordReqDTO;
+import com.zzh.xiaohashu.user.dto.resp.FindUserByPhoneRspVO;
 
 /**
  * @Description: 用户业务
@@ -16,4 +20,28 @@ public interface UserService {
      * @return
      */
     Response<?> updateUserInfo(UpdateUserInfoReqDTO updateUserInfoReqDTO);
+
+    /**
+     * 用户注册
+     *
+     * @param registerUserReqDTO
+     * @return
+     */
+    Response<Long> register(RegisterUserReqDTO registerUserReqDTO);
+
+    /**
+     * 根据手机号查询用户信息
+     *
+     * @param findUserByPhoneReqDTO
+     * @return
+     */
+    Response<FindUserByPhoneRspVO>findByPhone(FindUserByPhoneReqDTO findUserByPhoneReqDTO);
+
+    /**
+     * 修改密码
+     *
+     * @param updateUserPasswordReqDTO
+     * @return
+     */
+    Response<Void> updatePassword(UpdateUserPasswordReqDTO updateUserPasswordReqDTO);
 }

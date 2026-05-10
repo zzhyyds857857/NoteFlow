@@ -6,31 +6,26 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.cloud.gateway.filter.GlobalFilter;
 import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
 /**
- * @Description: 添加用户ID到请求头
+ * @Description: 从 Sa-Token 获取 userId 并添加到请求头
  * @Author: zzh
  * @Date: 2022/3/21 10:09
  */
 @Slf4j
 @Component
-public class AddUserId2HeaderFilter implements GlobalFilter, Ordered { // 实现 Ordered
+@Order(-100)//优先级设为负数，确保在所有业务逻辑之前执行
+public class AddUserId2HeaderFilter implements GlobalFilter { // 实现 Ordered
 
     /**
      * 请求头中，用户 ID 的键
      */
     private static final String HEADER_USER_ID = "userId";
 
-    // ==========================================
-    //优先级必须最高！！！
-    // ==========================================
-    @Override
-    public int getOrder() {
-        return -100; //优先级设为负数，确保在所有业务逻辑之前执行
-    }
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
@@ -42,12 +37,13 @@ public class AddUserId2HeaderFilter implements GlobalFilter, Ordered { // 实现
 
         try {
             //检查是否登录
+            //未登录 → 直接放行（不添加 userId）
             if (!StpUtil.isLogin()) {
                 log.warn("## 用户未登录，直接放行");
                 return chain.filter(exchange);
             }
 
-            // 获取当前登录用户的 ID
+            //已登录 → 获取当前登录用户的 ID
             Long userId = StpUtil.getLoginIdAsLong();
             log.info("## 成功获取用户 ID: {}", userId);
 

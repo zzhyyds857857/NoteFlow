@@ -18,6 +18,7 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 @Slf4j
 public class SaTokenConfigure {
+    //Sa-Token 鉴权过滤器 在AddUserId2HeaderFilter之后执行
     // 注册 Sa-Token全局过滤器
     @Bean
     public SaReactorFilter getSaReactorFilter() {
@@ -26,11 +27,11 @@ public class SaTokenConfigure {
                 .addInclude("/**")    // 拦截全部path
                 // 鉴权方法：每次访问进入
                 .setAuth(obj -> {
-                    // 登录校验 -- 拦截所有路由，并排除/user/login 用于开放登录
+                    // 登录校验 -- 拦截所有路由
                     SaRouter.match("/**")
-                            .notMatch("/auth/login") // 排除登录接口
+                            .notMatch("/auth/login") // 排除登录接口用于开放登录
                             .notMatch("/auth/verification/code/send") // 排除验证码发送接口
-                            .check(r -> StpUtil.checkLogin()) // 方法校验是否已经登录
+                            .check(r -> StpUtil.checkLogin()) // 方法校验是否已经登录 拦截未登录请求
                     ;
 
                     // 权限认证 -- 不同模块, 校验不同权限

@@ -1,1 +1,3 @@
-com.zzh.framework.biz.config.ContextAutoConfiguration
+com.zzh.framework.biz.context.config.ContextAutoConfiguration
+com.zzh.framework.biz.context.config.FeignContextAutoConfiguration
+

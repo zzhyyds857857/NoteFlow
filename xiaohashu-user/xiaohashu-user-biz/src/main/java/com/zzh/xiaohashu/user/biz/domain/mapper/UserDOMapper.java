@@ -7,4 +7,5 @@ import org.apache.ibatis.annotations.Mapper;
 @Mapper
 public interface UserDOMapper extends BaseMapper<UserDO> {
 
+    UserDO selectByPhone(String phone);
 }
