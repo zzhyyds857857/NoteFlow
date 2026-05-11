@@ -28,6 +28,8 @@
     <module>xiaohashu-oss</module>
     <!-- 用户服务 -->
     <module>xiaohashu-user</module>
+    <!-- KV 存储服务 -->
+    <module>xiaohashu-kv</module>
   </modules>
 
   <properties>
@@ -259,7 +261,12 @@
         <groupId>com.zzh</groupId>
         <artifactId>xiaohashu-user-api</artifactId>
         <version>${revision}</version>
+      </dependency>
 
+      <dependency>
+        <groupId>com.zzh</groupId>
+        <artifactId>xiaohashu-kv-api</artifactId>
+        <version>${revision}</version>
       </dependency>
 
 
