@@ -7,9 +7,11 @@ import com.zzh.xiaohashu.user.dto.req.RegisterUserReqDTO;
 import com.zzh.xiaohashu.user.dto.req.UpdateUserPasswordReqDTO;
 import com.zzh.xiaohashu.user.dto.resp.FindUserByPhoneRspVO;
 import jakarta.annotation.Resource;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 @Component
+@Slf4j
 public class UserRpcService {
     @Resource
     private UserFeignApi userFeignApi;
@@ -26,6 +28,8 @@ public class UserRpcService {
         Response<Long> response = userFeignApi.registerUser(registerUserReqDTO);
 
         if (!response.isSuccess()) {
+            log.error("==> 注册用户失败, phone: {}, errorCode: {}, Message: {}",
+                    phone, response.getErrorCode(), response.getMessage());
             return null;
         }
 

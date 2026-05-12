@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="DataSourcePerFileMappings">
+    <file url="file://$APPLICATION_CONFIG_DIR$/consoles/db/4d75499c-1e51-4790-a06a-69bda458c53d/console.sql" value="4d75499c-1e51-4790-a06a-69bda458c53d" />
+    <file url="file://$APPLICATION_CONFIG_DIR$/consoles/db/a0746ad1-a3ef-4b3e-83fd-dc927cd2a65b/console.sql" value="a0746ad1-a3ef-4b3e-83fd-dc927cd2a65b" />
+    <file url="file://$PROJECT_DIR$/xiaohashu-distributed-id-generator/xiaohashu-distributed-id-generator-biz/src/main/java/com/zzh/xiaohashu/distributed/id/generator/biz/core/segment/dao/IDAllocMapper.java" value="a0746ad1-a3ef-4b3e-83fd-dc927cd2a65b" />
+    <file url="file://$PROJECT_DIR$/xiaohashu-user/xiaohashu-user-biz/src/main/resources/mapper/PermissionDOMapper.xml" value="a0746ad1-a3ef-4b3e-83fd-dc927cd2a65b" />
+    <file url="file://$PROJECT_DIR$/xiaohashu-user/xiaohashu-user-biz/src/main/resources/mapper/RoleDOMapper.xml" value="a0746ad1-a3ef-4b3e-83fd-dc927cd2a65b" />
+    <file url="file://$PROJECT_DIR$/xiaohashu-user/xiaohashu-user-biz/src/main/resources/mapper/UserDOMapper.xml" value="a0746ad1-a3ef-4b3e-83fd-dc927cd2a65b" />
+  </component>
+</project>

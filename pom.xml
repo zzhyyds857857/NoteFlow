@@ -30,6 +30,8 @@
     <module>xiaohashu-user</module>
     <!-- KV 存储服务 -->
     <module>xiaohashu-kv</module>
+    <module>xiaohashu-distributed-id-generator</module>
+      <module>xiaohashu-note</module>
   </modules>
 
   <properties>
@@ -269,7 +271,11 @@
         <version>${revision}</version>
       </dependency>
 
-
+      <dependency>
+        <groupId>com.zzh</groupId>
+        <artifactId>xiaohashu-distributed-id-generator-api</artifactId>
+        <version>${revision}</version>
+      </dependency>
 
     </dependencies>
   </dependencyManagement>

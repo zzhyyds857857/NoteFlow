@@ -58,7 +58,7 @@ public class AuthServiceImpl implements AuthService {
                 String sentCode = (String) redisTemplate.opsForValue().get(key);
 
                 // 判断用户提交的验证码，与 Redis 中的验证码是否一致
-                if(!verificationCode.equals(sentCode)||Objects.isNull(sentCode)){
+                if(Objects.isNull(sentCode)||!verificationCode.equals(sentCode)){
                     throw new BizException(ResponseCodeEnum.VERIFICATION_CODE_ERROR);
                 }
 

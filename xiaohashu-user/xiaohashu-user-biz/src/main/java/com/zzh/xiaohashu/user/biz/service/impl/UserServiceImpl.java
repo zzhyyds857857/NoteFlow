@@ -8,6 +8,7 @@ import com.zzh.framework.common.exception.BizException;
 import com.zzh.framework.common.response.Response;
 import com.zzh.framework.common.util.JsonUtils;
 import com.zzh.framework.common.util.ParamUtils;
+import com.zzh.xiaohashu.user.biz.rpc.DistributedIdGeneratorRpcService;
 import com.zzh.xiaohashu.user.dto.req.FindUserByPhoneReqDTO;
 import com.zzh.xiaohashu.user.dto.req.RegisterUserReqDTO;
 import com.zzh.xiaohashu.user.biz.constant.RedisKeyConstants;
@@ -52,6 +53,8 @@ public class UserServiceImpl implements UserService {
     private RoleDOMapper roleDOMapper;
     @Resource
     private RedisTemplate<String, Object> redisTemplate;
+    @Resource
+    private DistributedIdGeneratorRpcService distributedIdGeneratorRpcService;
 
     /**
      * 更新用户信息
@@ -176,9 +179,17 @@ public class UserServiceImpl implements UserService {
 
         // 否则注册新用户
         // 获取全局自增的小哈书 ID
-        Long xiaohashuId = redisTemplate.opsForValue().increment(RedisKeyConstants.XIAOHASHU_ID_GENERATOR_KEY);
+        //Long xiaohashuId = redisTemplate.opsForValue().increment(RedisKeyConstants.XIAOHASHU_ID_GENERATOR_KEY);
+
+        // RPC: 调用分布式 ID 生成服务生成小哈书 ID
+        String xiaohashuId = distributedIdGeneratorRpcService.getXiaohashuId();
+
+        // RPC: 调用分布式 ID 生成服务生成用户 ID
+        String userIdStr = distributedIdGeneratorRpcService.getUserId();
+        Long userId = Long.valueOf(userIdStr);
 
         UserDO userDO = UserDO.builder()
+                .id(userId)
                 .phone(phone)
                 .xiaohashuId(String.valueOf(xiaohashuId)) // 自动生成小红书号 ID
                 .nickname("小红薯" + xiaohashuId) // 自动生成昵称, 如：小红薯10000
@@ -192,7 +203,7 @@ public class UserServiceImpl implements UserService {
         userDOMapper.insert(userDO);
 
         // 获取刚刚添加入库的用户 ID
-        Long userId = userDO.getId();
+        //Long userId = userDO.getId();
 
         // 给该用户分配一个默认角色
         UserRoleDO userRoleDO = UserRoleDO.builder()
@@ -205,6 +216,11 @@ public class UserServiceImpl implements UserService {
         userRoleDOMapper.insert(userRoleDO);
 
         RoleDO roleDO = roleDOMapper.selectByPrimaryKey(RoleConstants.COMMON_USER_ROLE_ID);
+        
+        if (Objects.isNull(roleDO)) {
+            log.error("==> 默认角色不存在, roleId: {}", RoleConstants.COMMON_USER_ROLE_ID);
+            throw new BizException(ResponseCodeEnum.SYSTEM_ERROR);
+        }
 
         // 将该用户的角色 ID 存入 Redis 中
         List<String> roles = new ArrayList<>(1);
