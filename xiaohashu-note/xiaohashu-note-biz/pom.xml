@@ -113,6 +113,17 @@
             <artifactId>commons-pool2</artifactId>
         </dependency>
 
+        <dependency>
+            <groupId>com.zzh</groupId>
+            <artifactId>xiaohashu-distributed-id-generator-api</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>com.zzh</groupId>
+            <artifactId>xiaohashu-kv-api</artifactId>
+        </dependency>
+
+
     </dependencies>
 
 

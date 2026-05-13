@@ -24,14 +24,14 @@ public class NoteContentServiceImpl implements NoteContentService {
     private NoteContentRepository noteContentRepository;
     @Override
     public Response<Void> addNoteContent(AddNoteContentReqDTO addNoteContentReqDTO) {
-        // 笔记 ID
-        Long noteId = addNoteContentReqDTO.getNoteId();
+        // 笔记内容 UUID
+        String uuid = addNoteContentReqDTO.getUuid();
         // 笔记内容
         String content = addNoteContentReqDTO.getContent();
 
         // 构建数据库 DO 实体类
         NoteContentDO nodeContent = NoteContentDO.builder()
-                .id(UUID.randomUUID()) // TODO: 暂时用 UUID, 目的是为了下一章讲解压测，不用动态传笔记 ID。后续改为笔记服务传过来的笔记 ID
+                .id(UUID.fromString(uuid))
                 .content(content)
                 .build();
 
@@ -50,10 +50,10 @@ public class NoteContentServiceImpl implements NoteContentService {
     @Override
     public Response<FindNoteContentRspVO> findNoteContent(FindNoteContentReqDTO findNoteContentReqDTO) {
         // 笔记 ID
-        String noteId = findNoteContentReqDTO.getNoteId();
+        String uuid = findNoteContentReqDTO.getUuid();
         // 根据笔记 ID 查询笔记内容
         //返回的是 Optional<NoteContentDO> 容器类，包装可能为 null 的值
-        Optional<NoteContentDO> optional = noteContentRepository.findById(UUID.fromString(noteId));
+        Optional<NoteContentDO> optional = noteContentRepository.findById(UUID.fromString(uuid));
 
         // 若笔记内容不存在
         if(!optional.isPresent()){//如果 optional 里没有值
@@ -62,7 +62,7 @@ public class NoteContentServiceImpl implements NoteContentService {
         NoteContentDO noteContentDO = optional.get();
         // 构建返参 DTO
         FindNoteContentRspVO findNoteContentRspVO = FindNoteContentRspVO.builder()
-                .noteId(noteContentDO.getId())
+                .uuid(noteContentDO.getId())
                 .content(noteContentDO.getContent())
                 .build();
 
@@ -78,9 +78,9 @@ public class NoteContentServiceImpl implements NoteContentService {
     @Override
     public Response<Void> deleteNoteContent(DeleteNoteContentReqDTO deleteNoteContentReqDTO) {
         // 笔记 ID
-        String noteId = deleteNoteContentReqDTO.getNoteId();
+        String uuid = deleteNoteContentReqDTO.getUuid();
         // 删除笔记内容
-        noteContentRepository.deleteById(UUID.fromString(noteId));
+        noteContentRepository.deleteById(UUID.fromString(uuid));
 
         return Response.success();
     }

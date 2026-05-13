@@ -25,6 +25,13 @@ spring:
           filters:
             - StripPrefix=1     # 去掉路径的第一部分前缀
 
+        - id: note
+          uri: lb://xiaohashu-note
+          predicates:
+            - Path=/note/**
+          filters:
+            - StripPrefix=1
+
   data:
     redis:
       database: 0 # Redis 数据库索引（默认为 0）

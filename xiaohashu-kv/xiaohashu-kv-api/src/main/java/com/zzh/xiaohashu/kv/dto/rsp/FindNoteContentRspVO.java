@@ -21,7 +21,7 @@ public class FindNoteContentRspVO {
     /**
      * 笔记 ID
      */
-    private UUID noteId;
+    private UUID uuid;
 
     /**
      * 笔记内容

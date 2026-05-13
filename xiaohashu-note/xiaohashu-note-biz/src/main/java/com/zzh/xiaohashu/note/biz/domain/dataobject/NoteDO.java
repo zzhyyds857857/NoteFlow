@@ -53,4 +53,6 @@ public class NoteDO implements Serializable {
     private LocalDateTime updateTime;
 
     private Integer status;
+
+    private String contentUuid;
 }
