@@ -2,11 +2,13 @@ package com.zzh.xiaohashu.user.biz.controller;
 
 import com.zzh.framework.biz.operationlog.aspect.ApiOperationLog;
 import com.zzh.framework.common.response.Response;
+import com.zzh.xiaohashu.user.dto.req.FindUserByIdReqDTO;
 import com.zzh.xiaohashu.user.dto.req.FindUserByPhoneReqDTO;
 import com.zzh.xiaohashu.user.dto.req.RegisterUserReqDTO;
 import com.zzh.xiaohashu.user.biz.model.dto.UpdateUserInfoReqDTO;
 import com.zzh.xiaohashu.user.biz.service.UserService;
 import com.zzh.xiaohashu.user.dto.req.UpdateUserPasswordReqDTO;
+import com.zzh.xiaohashu.user.dto.resp.FindUserByIdRspVO;
 import com.zzh.xiaohashu.user.dto.resp.FindUserByPhoneRspVO;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
@@ -68,5 +70,11 @@ public class UserController {
     @PostMapping("/password/update")
     public Response<Void> updatePassword(@Validated @RequestBody UpdateUserPasswordReqDTO updateUserPasswordReqDTO) {
         return userService.updatePassword(updateUserPasswordReqDTO);
+    }
+
+    @PostMapping("/findById")
+    @ApiOperationLog(description = "查询用户信息")
+    public Response<FindUserByIdRspVO> findById(@Validated @RequestBody FindUserByIdReqDTO findUserByIdReqDTO) {
+        return userService.findById(findUserByIdReqDTO);
     }
 }

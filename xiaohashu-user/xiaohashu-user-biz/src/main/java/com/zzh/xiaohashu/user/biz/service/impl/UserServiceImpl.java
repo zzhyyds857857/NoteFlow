@@ -9,6 +9,7 @@ import com.zzh.framework.common.response.Response;
 import com.zzh.framework.common.util.JsonUtils;
 import com.zzh.framework.common.util.ParamUtils;
 import com.zzh.xiaohashu.user.biz.rpc.DistributedIdGeneratorRpcService;
+import com.zzh.xiaohashu.user.dto.req.FindUserByIdReqDTO;
 import com.zzh.xiaohashu.user.dto.req.FindUserByPhoneReqDTO;
 import com.zzh.xiaohashu.user.dto.req.RegisterUserReqDTO;
 import com.zzh.xiaohashu.user.biz.constant.RedisKeyConstants;
@@ -25,6 +26,7 @@ import com.zzh.xiaohashu.user.biz.model.dto.UpdateUserInfoReqDTO;
 import com.zzh.xiaohashu.user.biz.rpc.OssRpcService;
 import com.zzh.xiaohashu.user.biz.service.UserService;
 import com.zzh.xiaohashu.user.dto.req.UpdateUserPasswordReqDTO;
+import com.zzh.xiaohashu.user.dto.resp.FindUserByIdRspVO;
 import com.zzh.xiaohashu.user.dto.resp.FindUserByPhoneRspVO;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
@@ -279,5 +281,27 @@ public class UserServiceImpl implements UserService {
         userDOMapper.updateById(userDO);
 
         return Response.success();
+    }
+
+    @Override
+    public Response<FindUserByIdRspVO> findById(FindUserByIdReqDTO findUserByIdReqDTO) {
+        Long userId = findUserByIdReqDTO.getId();
+
+        // 根据用户 ID 查询用户信息
+        UserDO userDO = userDOMapper.selectById(userId);
+
+        // 判空
+        if(Objects.isNull(userDO)){
+            throw new BizException(ResponseCodeEnum.USER_NOT_FOUND);
+        }
+
+        // 构建返参
+        FindUserByIdRspVO findUserByIdRspVO = FindUserByIdRspVO.builder()
+                .id(userId)
+                .nickName(userDO.getNickname())
+                .avatar(userDO.getAvatar())
+                .build();
+
+        return Response.success(findUserByIdRspVO);
     }
 }
