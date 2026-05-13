@@ -1,5 +1,8 @@
 package com.zzh.xiaohashu.user.biz.service.impl;
 
+import cn.hutool.core.util.RandomUtil;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import com.google.common.base.Preconditions;
 import com.zzh.framework.biz.context.context.LoginUserContextHolder;
 import com.zzh.framework.common.eumns.DeletedEnum;
@@ -32,6 +35,7 @@ import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -41,6 +45,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.TimeUnit;
 
 @Service
 @Slf4j
@@ -57,6 +62,18 @@ public class UserServiceImpl implements UserService {
     private RedisTemplate<String, Object> redisTemplate;
     @Resource
     private DistributedIdGeneratorRpcService distributedIdGeneratorRpcService;
+    @Resource(name = "taskExecutor")
+    private ThreadPoolTaskExecutor threadPoolTaskExecutor;
+
+    /**
+     * 用户信息本地缓存
+     */
+    private static final Cache<Long, FindUserByIdRspVO> LOCAL_CACHE = Caffeine.newBuilder()
+            .initialCapacity(10000) // 设置初始容量为 10000 个条目
+            .maximumSize(10000) // 设置缓存的最大容量为 10000 个条目
+            .expireAfterWrite(1, TimeUnit.HOURS) // 设置缓存条目在写入后 1 小时过期
+            .build();
+
 
     /**
      * 更新用户信息
@@ -283,15 +300,56 @@ public class UserServiceImpl implements UserService {
         return Response.success();
     }
 
+    /**
+     * 根据用户 ID 查询用户信息
+     *
+     * @param findUserByIdReqDTO
+     * @return
+     */
     @Override
     public Response<FindUserByIdRspVO> findById(FindUserByIdReqDTO findUserByIdReqDTO) {
         Long userId = findUserByIdReqDTO.getId();
+
+        // 先从本地缓存中查询
+        FindUserByIdRspVO findUserByIdRspVOLocalCache = LOCAL_CACHE.getIfPresent(userId);
+        if (Objects.nonNull(findUserByIdRspVOLocalCache)) {
+            log.info("==> 命中了本地缓存；{}", findUserByIdRspVOLocalCache);
+            return Response.success(findUserByIdRspVOLocalCache);
+        }
+
+        // 用户缓存 Redis Key
+        String userInfoRedisKey = RedisKeyConstants.buildUserInfoKey(userId);
+
+        // 先从 Redis 缓存中查询
+        String userInfoRedisValue= (String) redisTemplate.opsForValue().get(userInfoRedisKey);
+
+        // 若 Redis 缓存中存在该用户信息
+        if (StringUtils.isNotBlank(userInfoRedisValue)) {
+            // 将存储的 Json 字符串转换成对象，并返回
+            FindUserByIdRspVO findUserByIdRspVO = JsonUtils.parseObject(userInfoRedisValue, FindUserByIdRspVO.class);
+            // 异步线程中将用户信息存入本地缓存
+            threadPoolTaskExecutor.submit(()->{//submit提交任务后会立即返回一个 Future 对象
+                if(Objects.nonNull(findUserByIdRspVO)){
+                    // 写入本地缓存
+                    LOCAL_CACHE.put(userId, findUserByIdRspVO);
+                }
+            });
+            return Response.success(findUserByIdRspVO);
+        }
 
         // 根据用户 ID 查询用户信息
         UserDO userDO = userDOMapper.selectById(userId);
 
         // 判空
-        if(Objects.isNull(userDO)){
+        if (Objects.isNull(userDO)) {
+            // 为空 异步缓存一个空值入到 Redis 缓存
+            threadPoolTaskExecutor.execute(() -> {//execute提交任务后没有返回值 不关心它是否出错或何时结束
+                // 防止缓存穿透，将空数据存入 Redis 缓存 (过期时间不宜设置过长)
+                // 保底1分钟 + 随机秒数
+                long expireSeconds = 60 + RandomUtil.randomInt(60);
+                redisTemplate.opsForValue().set(userInfoRedisKey, "null", expireSeconds, TimeUnit.SECONDS);
+            });
+            //并提示该用户不存在
             throw new BizException(ResponseCodeEnum.USER_NOT_FOUND);
         }
 
@@ -301,6 +359,14 @@ public class UserServiceImpl implements UserService {
                 .nickName(userDO.getNickname())
                 .avatar(userDO.getAvatar())
                 .build();
+
+        // 异步将用户信息存入 Redis 缓存，提升响应速度
+        threadPoolTaskExecutor.submit(() -> {
+            // 过期时间（保底1天 + 随机秒数，将缓存过期时间打散，防止同一时间大量缓存失效，导致数据库压力太大）
+            long expireSeconds = 60*60*24 + RandomUtil.randomInt(60*60*24);
+            redisTemplate.opsForValue()
+                    .set(userInfoRedisKey, JsonUtils.toJsonString(findUserByIdRspVO), expireSeconds, TimeUnit.SECONDS);
+        });
 
         return Response.success(findUserByIdRspVO);
     }

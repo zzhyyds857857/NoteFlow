@@ -85,6 +85,8 @@
     <jaxb-api.version>2.3.1</jaxb-api.version>
     <activation.version>1.1.1</activation.version>
     <jaxb-runtime.version>2.3.3</jaxb-runtime.version>
+
+    <caffeine.version>3.1.8</caffeine.version>
   </properties>
 
   <!-- 统一依赖管理 -->
@@ -275,6 +277,13 @@
         <groupId>com.zzh</groupId>
         <artifactId>xiaohashu-distributed-id-generator-api</artifactId>
         <version>${revision}</version>
+      </dependency>
+
+      <!-- Caffeine 本地缓存 -->
+      <dependency>
+        <groupId>com.github.ben-manes.caffeine</groupId>
+        <artifactId>caffeine</artifactId>
+        <version>${caffeine.version}</version>
       </dependency>
 
     </dependencies>

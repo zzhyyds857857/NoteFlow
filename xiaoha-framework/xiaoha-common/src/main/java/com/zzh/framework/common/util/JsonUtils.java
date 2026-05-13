@@ -2,6 +2,7 @@ package com.zzh.framework.common.util;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
 
 /**
  * @Description: JSON 工具类
@@ -43,18 +44,21 @@ public class JsonUtils {
 
     /**
      * 将 JSON 字符串转换为指定类型的对象
-     * @param json JSON字符串
+     * @param jsonStr JSON字符串
      * @param clazz 目标类型
      * @return 转换后的对象
      */
-    public static <T> T parseObject(String json, Class<T> clazz) {//把JSON转回Java对象
+    public static <T> T parseObject(String jsonStr, Class<T> clazz) {//把JSON转回Java对象
         if (OBJECT_MAPPER == null) {
             throw new IllegalStateException("ObjectMapper not initialized. Make sure you have included xiaoha-spring-boot-starter-jackson dependency.");
         }
         try {
-            return OBJECT_MAPPER.readValue(json, clazz);
+            if (StringUtils.isBlank(jsonStr)) {
+                return null;
+            }
+            return OBJECT_MAPPER.readValue(jsonStr, clazz);
         } catch (Exception e) {
-            log.error("JSON deserialization failed, json: {}", json, e);
+            log.error("JSON deserialization failed, json: {}", jsonStr, e);
             throw new RuntimeException("JSON deserialization failed", e);
         }
     }
