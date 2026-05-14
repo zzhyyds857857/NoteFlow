@@ -2,7 +2,9 @@ package com.zzh.xiaohashu.note.biz.controller;
 
 import com.zzh.framework.biz.operationlog.aspect.ApiOperationLog;
 import com.zzh.framework.common.response.Response;
+import com.zzh.xiaohashu.note.biz.model.dto.FindNoteDetailReqDTO;
 import com.zzh.xiaohashu.note.biz.model.dto.PublishNoteReqDTO;
+import com.zzh.xiaohashu.note.biz.model.vo.FindNoteDetailRspVO;
 import com.zzh.xiaohashu.note.biz.service.NoteService;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
@@ -23,5 +25,11 @@ public class NoteController {
     @ApiOperationLog(description = "笔记发布")
     public Response<?> publishNote(@Validated @RequestBody PublishNoteReqDTO publishNoteReqDTO) {
         return noteService.publishNote(publishNoteReqDTO);
+    }
+
+    @PostMapping(value = "/detail")
+    @ApiOperationLog(description = "笔记详情")
+    public Response<FindNoteDetailRspVO> findNoteDetail(@Validated @RequestBody FindNoteDetailReqDTO findNoteDetailReqDTO) {
+        return noteService.findNoteDetail(findNoteDetailReqDTO);
     }
 }

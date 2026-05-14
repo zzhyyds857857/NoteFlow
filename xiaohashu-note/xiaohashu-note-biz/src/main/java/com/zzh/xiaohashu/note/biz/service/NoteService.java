@@ -1,7 +1,9 @@
 package com.zzh.xiaohashu.note.biz.service;
 
 import com.zzh.framework.common.response.Response;
+import com.zzh.xiaohashu.note.biz.model.dto.FindNoteDetailReqDTO;
 import com.zzh.xiaohashu.note.biz.model.dto.PublishNoteReqDTO;
+import com.zzh.xiaohashu.note.biz.model.vo.FindNoteDetailRspVO;
 
 public interface NoteService {
     /**
@@ -10,5 +12,12 @@ public interface NoteService {
      * @return
      */
     Response<?> publishNote(PublishNoteReqDTO publishNoteReqDTO);
+
+    /**
+     * 笔记详情
+     * @param findNoteDetailReqDTO
+     * @return
+     */
+    Response<FindNoteDetailRspVO> findNoteDetail(FindNoteDetailReqDTO findNoteDetailReqDTO);
 
 }
