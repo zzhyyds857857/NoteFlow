@@ -29,6 +29,7 @@ import com.zzh.xiaohashu.note.biz.rpc.UserRpcService;
 import com.zzh.xiaohashu.note.biz.service.NoteService;
 import com.zzh.xiaohashu.user.dto.resp.FindUserByIdRspVO;
 import jakarta.annotation.Resource;
+import lombok.SneakyThrows;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.data.redis.core.RedisTemplate;
@@ -39,6 +40,8 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 
 @Service
@@ -178,6 +181,7 @@ public class NoteServiceImpl implements NoteService {
         return Response.success();
     }
 
+    @SneakyThrows
     @Override
     public Response<FindNoteDetailRspVO> findNoteDetail(FindNoteDetailReqDTO findNoteDetailReqDTO) {
         // 查询的笔记 ID
@@ -233,48 +237,65 @@ public class NoteServiceImpl implements NoteService {
 
         // 笔记可见性
         Integer visible = noteDO.getVisible();
-
         // 可见性校验
         checkNoteVisible(visible, userId, noteDO.getCreatorId());
 
+        // 并发查询优化
+        // RPC: 调用用户服务
         // 笔记创建者 ID
         Long creatorId = noteDO.getCreatorId();
         // RPC: 调用用户服务
-        FindUserByIdRspVO findUserByIdRspVO = userRpcService.findById(creatorId);
+        CompletableFuture<FindUserByIdRspVO> userResultFuture = CompletableFuture.supplyAsync(//异步执行一个有返回值的任务
+                () -> userRpcService.findById(creatorId), threadPoolTaskExecutor);//指定自定义的线程池执行
+
 
         // RPC: 调用 K-V 存储服务获取内容
-        String content = null;
+        CompletableFuture<String> contentResultFuture = CompletableFuture.completedFuture(null);//创建一个已经完成的 CompletableFuture，直接返回null
         if(Objects.equals(noteDO.getIsContentEmpty(), Boolean.FALSE)){
-            content = keyValueRpcService.findNoteContent(noteDO.getContentUuid());
+            contentResultFuture= CompletableFuture.supplyAsync(() ->
+                    keyValueRpcService.findNoteContent(noteDO.getContentUuid()), threadPoolTaskExecutor
+            );
         }
+        CompletableFuture<String> finalContentResultFuture = contentResultFuture;
+        CompletableFuture<FindNoteDetailRspVO> resultFuture = CompletableFuture
+                .allOf(userResultFuture, contentResultFuture)//等待一组 CompletableFuture 全部完成。它返回一个新的 CompletableFuture
+                .thenApply(s -> {
+                    //一旦 allOf() 中的 CompletableFuture 都完成了，就可以使用 .thenApply() 方法来处理结果
+                    FindUserByIdRspVO findUserByIdRspVO = userResultFuture.join();//阻塞等待 CompletableFuture 完成并获取结果
+                    String content = finalContentResultFuture.join();
+                    // 笔记类型
+                    Integer noteType = noteDO.getType();
+                    // 图文笔记图片链接(字符串)
+                    String imgUrisStr = noteDO.getImgUris();
+                    // 图文笔记图片链接(集合)
+                    List<String> imgUris = null;
+                    // 如果查询的是图文笔记，需要将图片链接的逗号分隔开，转换成集合
+                    if (Objects.equals(noteType, NoteTypeEnum.IMAGE_TEXT.getCode()) && StringUtils.isNotBlank(imgUrisStr)) {
+                        imgUris = List.of(imgUrisStr.split(","));
+                    }
 
-        // 笔记类型
-        Integer noteType = noteDO.getType();
-        // 图文笔记图片链接(字符串)
-        String imgUrisStr = noteDO.getImgUris();
-        // 图文笔记图片链接(集合)
-        List<String> imgUris = null;
-        // 如果查询的是图文笔记，需要将图片链接的逗号分隔开，转换成集合
-        if(Objects.equals(noteType, NoteTypeEnum.IMAGE_TEXT.getCode())&&StringUtils.isNotBlank(imgUrisStr)){
-            imgUris = List.of(imgUrisStr.split(","));
-        }
+                    // 构建返参 VO 实体类
+                    return FindNoteDetailRspVO.builder()
+                            .id(noteDO.getId())
+                            .type(noteDO.getType())
+                            .title(noteDO.getTitle())
+                            .content(content)
+                            .imgUris(imgUris)
+                            .topicId(noteDO.getTopicId())
+                            .topicName(noteDO.getTopicName())
+                            .creatorId(noteDO.getCreatorId())
+                            .creatorName(findUserByIdRspVO.getNickName())
+                            .avatar(findUserByIdRspVO.getAvatar())
+                            .videoUri(noteDO.getVideoUri())
+                            .updateTime(noteDO.getUpdateTime())
+                            .visible(noteDO.getVisible())
+                            .build();
+                });
 
-        // 构建返参 VO 实体类
-        FindNoteDetailRspVO findNoteDetailRspVO = FindNoteDetailRspVO.builder()
-                .id(noteDO.getId())
-                .type(noteDO.getType())
-                .title(noteDO.getTitle())
-                .content(content)
-                .imgUris(imgUris)
-                .topicId(noteDO.getTopicId())
-                .topicName(noteDO.getTopicName())
-                .creatorId(noteDO.getCreatorId())
-                .creatorName(findUserByIdRspVO.getNickName())
-                .avatar(findUserByIdRspVO.getAvatar())
-                .videoUri(noteDO.getVideoUri())
-                .updateTime(noteDO.getUpdateTime())
-                .visible(noteDO.getVisible())
-                .build();
+
+        // 获取拼装后的 FindNoteDetailRspVO
+        FindNoteDetailRspVO findNoteDetailRspVO = resultFuture.get();//阻塞等待 CompletableFuture 完成并获取结果
+
 
         // 异步线程中将笔记详情存入 Redis
         threadPoolTaskExecutor.submit(() -> {

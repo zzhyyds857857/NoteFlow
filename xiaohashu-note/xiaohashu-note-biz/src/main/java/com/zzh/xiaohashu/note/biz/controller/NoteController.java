@@ -7,6 +7,7 @@ import com.zzh.xiaohashu.note.biz.model.dto.PublishNoteReqDTO;
 import com.zzh.xiaohashu.note.biz.model.vo.FindNoteDetailRspVO;
 import com.zzh.xiaohashu.note.biz.service.NoteService;
 import jakarta.annotation.Resource;
+import lombok.SneakyThrows;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -27,6 +28,7 @@ public class NoteController {
         return noteService.publishNote(publishNoteReqDTO);
     }
 
+    @SneakyThrows
     @PostMapping(value = "/detail")
     @ApiOperationLog(description = "笔记详情")
     public Response<FindNoteDetailRspVO> findNoteDetail(@Validated @RequestBody FindNoteDetailReqDTO findNoteDetailReqDTO) {

@@ -5,6 +5,8 @@ import com.zzh.xiaohashu.note.biz.model.dto.FindNoteDetailReqDTO;
 import com.zzh.xiaohashu.note.biz.model.dto.PublishNoteReqDTO;
 import com.zzh.xiaohashu.note.biz.model.vo.FindNoteDetailRspVO;
 
+import java.util.concurrent.ExecutionException;
+
 public interface NoteService {
     /**
      * 笔记发布
@@ -18,6 +20,6 @@ public interface NoteService {
      * @param findNoteDetailReqDTO
      * @return
      */
-    Response<FindNoteDetailRspVO> findNoteDetail(FindNoteDetailReqDTO findNoteDetailReqDTO);
+    Response<FindNoteDetailRspVO> findNoteDetail(FindNoteDetailReqDTO findNoteDetailReqDTO) throws ExecutionException, InterruptedException;
 
 }
