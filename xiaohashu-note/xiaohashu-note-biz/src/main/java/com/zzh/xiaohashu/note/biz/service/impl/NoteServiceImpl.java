@@ -10,8 +10,6 @@ import com.zzh.framework.biz.context.context.LoginUserContextHolder;
 import com.zzh.framework.common.exception.BizException;
 import com.zzh.framework.common.response.Response;
 import com.zzh.framework.common.util.JsonUtils;
-import com.zzh.xiaohashu.distributed.id.generator.api.DistributedIdGeneratorFeignApi;
-import com.zzh.xiaohashu.note.biz.config.ThreadPoolConfig;
 import com.zzh.xiaohashu.note.biz.constant.RedisKeyConstants;
 import com.zzh.xiaohashu.note.biz.domain.dataobject.NoteDO;
 import com.zzh.xiaohashu.note.biz.domain.mapper.NoteDOMapper;
@@ -22,6 +20,7 @@ import com.zzh.xiaohashu.note.biz.enums.NoteVisibleEnum;
 import com.zzh.xiaohashu.note.biz.enums.ResponseCodeEnum;
 import com.zzh.xiaohashu.note.biz.model.dto.FindNoteDetailReqDTO;
 import com.zzh.xiaohashu.note.biz.model.dto.PublishNoteReqDTO;
+import com.zzh.xiaohashu.note.biz.model.dto.UpdateNoteReqDTO;
 import com.zzh.xiaohashu.note.biz.model.vo.FindNoteDetailRspVO;
 import com.zzh.xiaohashu.note.biz.rpc.DistributedIdGeneratorRpcService;
 import com.zzh.xiaohashu.note.biz.rpc.KeyValueRpcService;
@@ -41,7 +40,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 
 @Service
@@ -74,7 +72,7 @@ public class NoteServiceImpl implements NoteService {
 
     
     @Override
-    public Response<?> publishNote(PublishNoteReqDTO publishNoteReqDTO) {
+    public Response<Void> publishNote(PublishNoteReqDTO publishNoteReqDTO) {
         // 笔记类型
         Integer type = publishNoteReqDTO.getType();
 
@@ -306,6 +304,105 @@ public class NoteServiceImpl implements NoteService {
         });
 
         return Response.success(findNoteDetailRspVO);
+    }
+
+    @Override
+    public Response<Void> updateNote(UpdateNoteReqDTO updateNoteReqDTO) {
+        // 笔记 ID
+        Long noteId = updateNoteReqDTO.getId();
+        // 笔记类型
+        Integer type = updateNoteReqDTO.getType();
+        // 获取对应类型的枚举
+        NoteTypeEnum noteTypeEnum = NoteTypeEnum.valueOf(type);
+
+        // 若非图文、视频，抛出业务业务异常
+        if(Objects.isNull(noteTypeEnum)){
+            throw new BizException(ResponseCodeEnum.NOTE_TYPE_ERROR);
+        }
+
+        String imgUris=null;
+        String videoUri=null;
+        switch (noteTypeEnum){
+            case IMAGE_TEXT: // 图文笔记
+                List<String> imgUriList = updateNoteReqDTO.getImgUris();
+                // 校验图片是否为空
+                Preconditions.checkArgument(CollUtil.isNotEmpty(imgUriList), "笔记图片不能为空");
+                // 校验图片数量
+                Preconditions.checkArgument(imgUriList.size()<=8,"笔记图片不能多于 8 张");
+                imgUris= StringUtils.join(imgUriList, ",");
+                break;
+
+            case VIDEO: // 视频笔记
+                videoUri= updateNoteReqDTO.getVideoUri();
+                // 校验视频链接是否为空
+                Preconditions.checkArgument(StringUtils.isNotBlank(videoUri),"笔记视频不能为空");
+                break;
+            default:
+                break;
+        }
+
+        // 话题
+        Long topicId = updateNoteReqDTO.getTopicId();
+        String topicName = null;
+        if(Objects.nonNull(topicId)){
+            topicName= topicDOMapper.selectNameByPrimaryKey(topicId);
+        }
+        // 判断一下提交的话题, 是否是真实存在的
+        if ((StringUtils.isBlank(topicName))){
+            throw new BizException(ResponseCodeEnum.TOPIC_NOT_FOUND);
+        }
+
+        // 更新笔记元数据表 t_note
+        String content = updateNoteReqDTO.getContent();
+        NoteDO noteDO = NoteDO.builder()
+                .id(noteId)
+                .title(updateNoteReqDTO.getTitle())
+                .isContentEmpty(StringUtils.isNotBlank(content))
+                .topicId(topicId)
+                .topicName(topicName)
+                .type(type)
+                .imgUris(imgUris)
+                .videoUri(videoUri)
+                .updateTime(LocalDateTime.now())
+                .build();
+
+        noteDOMapper.updateById(noteDO);
+
+        // 删除 Redis 缓存
+        String noteDetailRedisKey = RedisKeyConstants.buildNoteDetailKey(noteId);
+        redisTemplate.delete(noteDetailRedisKey);
+
+        // 删除本地缓存
+        LOCAL_CACHE.invalidate(noteId);
+
+        LambdaQueryWrapper<NoteDO> queryWrapper = new LambdaQueryWrapper<>();
+        queryWrapper.eq(NoteDO::getStatus, NoteStatusEnum.NORMAL.getCode());
+        queryWrapper.eq(NoteDO::getId, noteId);
+
+        // 笔记内容更新
+        // 查询此篇笔记内容对应的 UUID
+        NoteDO noteDO1 = noteDOMapper.selectOne(queryWrapper);
+        String contentUuid = noteDO1.getContentUuid();
+
+        // 笔记内容是否更新成功
+        boolean isUpdateContentSuccess = false;
+        if(StringUtils.isBlank(content)){
+            // 若笔记内容为空，则删除 K-V 存储
+            isUpdateContentSuccess = keyValueRpcService.deleteNoteContent(contentUuid);
+        }
+        else {
+            // 若将无内容的笔记，更新为了有内容的笔记，需要重新生成 UUID
+            contentUuid = StringUtils.isBlank(contentUuid) ? UUID.randomUUID().toString() : contentUuid;
+            // 调用 K-V 更新短文本
+            isUpdateContentSuccess = keyValueRpcService.saveNoteContent(contentUuid, content);
+        }
+
+        // 如果更新失败，抛出业务异常，回滚事务
+        if(!isUpdateContentSuccess){
+            throw new BizException(ResponseCodeEnum.NOTE_UPDATE_FAIL);
+        }
+
+        return Response.success();
     }
 
     private void checkNoteVisibleFromVO(Long userId, FindNoteDetailRspVO findNoteDetailRspVO) {

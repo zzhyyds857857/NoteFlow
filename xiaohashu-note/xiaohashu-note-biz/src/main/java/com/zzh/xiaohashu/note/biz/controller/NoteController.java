@@ -4,6 +4,7 @@ import com.zzh.framework.biz.operationlog.aspect.ApiOperationLog;
 import com.zzh.framework.common.response.Response;
 import com.zzh.xiaohashu.note.biz.model.dto.FindNoteDetailReqDTO;
 import com.zzh.xiaohashu.note.biz.model.dto.PublishNoteReqDTO;
+import com.zzh.xiaohashu.note.biz.model.dto.UpdateNoteReqDTO;
 import com.zzh.xiaohashu.note.biz.model.vo.FindNoteDetailRspVO;
 import com.zzh.xiaohashu.note.biz.service.NoteService;
 import jakarta.annotation.Resource;
@@ -24,7 +25,7 @@ public class NoteController {
 
     @PostMapping(value = "/publish")
     @ApiOperationLog(description = "笔记发布")
-    public Response<?> publishNote(@Validated @RequestBody PublishNoteReqDTO publishNoteReqDTO) {
+    public Response<Void> publishNote(@Validated @RequestBody PublishNoteReqDTO publishNoteReqDTO) {
         return noteService.publishNote(publishNoteReqDTO);
     }
 
@@ -33,5 +34,10 @@ public class NoteController {
     @ApiOperationLog(description = "笔记详情")
     public Response<FindNoteDetailRspVO> findNoteDetail(@Validated @RequestBody FindNoteDetailReqDTO findNoteDetailReqDTO) {
         return noteService.findNoteDetail(findNoteDetailReqDTO);
+    }
+    @PostMapping(value = "/update")
+    @ApiOperationLog(description = "笔记修改")
+    public Response<Void> updateNote(@Validated @RequestBody UpdateNoteReqDTO updateNoteReqDTO) {
+        return noteService.updateNote(updateNoteReqDTO);
     }
 }
