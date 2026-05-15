@@ -48,4 +48,11 @@ public interface NoteService {
      * @return
      */
     Response<Void> visibleOnlyMe(UpdateNoteVisibleOnlyMeReqDTO updateNoteVisibleOnlyMeReqDTO);
+
+    /**
+     * 笔记置顶 / 取消置顶
+     * @param topNoteReqDTO
+     * @return
+     */
+    Response<Void> topNote(TopNoteReqDTO topNoteReqDTO);
 }

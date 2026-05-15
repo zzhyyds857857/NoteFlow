@@ -50,4 +50,10 @@ public class NoteController {
     public Response<Void> visibleOnlyMe(@Validated @RequestBody UpdateNoteVisibleOnlyMeReqDTO updateNoteVisibleOnlyMeReqDTO) {
         return noteService.visibleOnlyMe(updateNoteVisibleOnlyMeReqDTO);
     }
+
+    @PostMapping(value = "/top")
+    @ApiOperationLog(description = "置顶/取消置顶笔记")
+    public Response<?> topNote(@Validated @RequestBody TopNoteReqDTO topNoteReqDTO) {
+        return noteService.topNote(topNoteReqDTO);
+    }
 }
