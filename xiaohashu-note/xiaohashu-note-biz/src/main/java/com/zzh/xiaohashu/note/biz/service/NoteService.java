@@ -30,4 +30,10 @@ public interface NoteService {
      * @return
      */
     Response<Void> updateNote(UpdateNoteReqDTO updateNoteReqDTO);
+
+    /**
+     * 删除本地笔记缓存
+     * @param noteId
+     */
+    void deleteNoteLocalCache(Long noteId);
 }

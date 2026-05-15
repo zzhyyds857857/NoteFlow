@@ -10,6 +10,7 @@ import com.zzh.framework.biz.context.context.LoginUserContextHolder;
 import com.zzh.framework.common.exception.BizException;
 import com.zzh.framework.common.response.Response;
 import com.zzh.framework.common.util.JsonUtils;
+import com.zzh.xiaohashu.note.biz.constant.MQConstants;
 import com.zzh.xiaohashu.note.biz.constant.RedisKeyConstants;
 import com.zzh.xiaohashu.note.biz.domain.dataobject.NoteDO;
 import com.zzh.xiaohashu.note.biz.domain.mapper.NoteDOMapper;
@@ -31,9 +32,15 @@ import jakarta.annotation.Resource;
 import lombok.SneakyThrows;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.rocketmq.client.producer.SendCallback;
+import org.apache.rocketmq.client.producer.SendResult;
+import org.apache.rocketmq.spring.core.RocketMQTemplate;
 import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.messaging.Message;
+import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -59,6 +66,8 @@ public class NoteServiceImpl implements NoteService {
     private RedisTemplate<String, String> redisTemplate;
     @Resource(name = "taskExecutor")
     private ThreadPoolTaskExecutor threadPoolTaskExecutor;
+    @Resource
+    private RocketMQTemplate rocketMQTemplate;
 
 
     /**
@@ -307,6 +316,7 @@ public class NoteServiceImpl implements NoteService {
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public Response<Void> updateNote(UpdateNoteReqDTO updateNoteReqDTO) {
         // 笔记 ID
         Long noteId = updateNoteReqDTO.getId();
@@ -352,6 +362,10 @@ public class NoteServiceImpl implements NoteService {
             throw new BizException(ResponseCodeEnum.TOPIC_NOT_FOUND);
         }
 
+        // 删除 Redis 缓存
+        String noteDetailRedisKey = RedisKeyConstants.buildNoteDetailKey(noteId);
+        redisTemplate.delete(noteDetailRedisKey);
+
         // 更新笔记元数据表 t_note
         String content = updateNoteReqDTO.getContent();
         NoteDO noteDO = NoteDO.builder()
@@ -368,12 +382,33 @@ public class NoteServiceImpl implements NoteService {
 
         noteDOMapper.updateById(noteDO);
 
-        // 删除 Redis 缓存
-        String noteDetailRedisKey = RedisKeyConstants.buildNoteDetailKey(noteId);
-        redisTemplate.delete(noteDetailRedisKey);
+        // 一致性保证：延迟双删策略
+        // 异步发送延时消息
+        //构建消息对象将笔记 ID（Long 类型）转换为字符串作为消息体
+        Message<String> message = MessageBuilder.withPayload(String.valueOf(noteId)).build();
+        rocketMQTemplate.asyncSend(MQConstants.TOPIC_DELAY_DELETE_NOTE_REDIS_CACHE//异步发送 主题
+                ,message// 消息对象
+                ,new SendCallback() {// 发送结果的回调处理
+            @Override
+            public void onSuccess(SendResult sendResult) {//消息发送成功时触发
+                log.info("## 延时删除 Redis 笔记缓存消息发送成功...");
+            }
+
+            @Override
+            public void onException(Throwable throwable) {
+                log.error("## 延时删除 Redis 笔记缓存消息发送失败...", throwable);
+            }
+        },
+                3000, // 超时时间(毫秒)
+                1 // 延迟级别，1 表示延时 1s
+        );
+
 
         // 删除本地缓存
-        LOCAL_CACHE.invalidate(noteId);
+        //LOCAL_CACHE.invalidate(noteId);
+
+        rocketMQTemplate.syncSend(MQConstants.TOPIC_DELETE_NOTE_LOCAL_CACHE,noteId);//表示同步发送 MQ
+        log.info("====> MQ：删除笔记本地缓存发送成功...");
 
         LambdaQueryWrapper<NoteDO> queryWrapper = new LambdaQueryWrapper<>();
         queryWrapper.eq(NoteDO::getStatus, NoteStatusEnum.NORMAL.getCode());
@@ -382,6 +417,7 @@ public class NoteServiceImpl implements NoteService {
         // 笔记内容更新
         // 查询此篇笔记内容对应的 UUID
         NoteDO noteDO1 = noteDOMapper.selectOne(queryWrapper);
+
         String contentUuid = noteDO1.getContentUuid();
 
         // 笔记内容是否更新成功
@@ -403,6 +439,15 @@ public class NoteServiceImpl implements NoteService {
         }
 
         return Response.success();
+    }
+
+    /**
+     * 删除本地笔记缓存
+     * @param noteId
+     */
+    @Override
+    public void deleteNoteLocalCache(Long noteId) {
+        LOCAL_CACHE.invalidate(noteId);
     }
 
     private void checkNoteVisibleFromVO(Long userId, FindNoteDetailRspVO findNoteDetailRspVO) {
