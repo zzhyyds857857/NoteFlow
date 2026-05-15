@@ -2,6 +2,7 @@ package com.zzh.xiaohashu.note.biz.controller;
 
 import com.zzh.framework.biz.operationlog.aspect.ApiOperationLog;
 import com.zzh.framework.common.response.Response;
+import com.zzh.xiaohashu.note.biz.model.dto.DeleteNoteReqDTO;
 import com.zzh.xiaohashu.note.biz.model.dto.FindNoteDetailReqDTO;
 import com.zzh.xiaohashu.note.biz.model.dto.PublishNoteReqDTO;
 import com.zzh.xiaohashu.note.biz.model.dto.UpdateNoteReqDTO;
@@ -39,5 +40,11 @@ public class NoteController {
     @ApiOperationLog(description = "笔记修改")
     public Response<Void> updateNote(@Validated @RequestBody UpdateNoteReqDTO updateNoteReqDTO) {
         return noteService.updateNote(updateNoteReqDTO);
+    }
+
+    @PostMapping(value = "/delete")
+    @ApiOperationLog(description = "删除笔记")
+    public Response<Void> deleteNote(@Validated @RequestBody DeleteNoteReqDTO deleteNoteReqDTO) {
+        return noteService.deleteNote(deleteNoteReqDTO);
     }
 }

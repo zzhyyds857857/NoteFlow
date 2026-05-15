@@ -19,6 +19,7 @@ import com.zzh.xiaohashu.note.biz.enums.NoteStatusEnum;
 import com.zzh.xiaohashu.note.biz.enums.NoteTypeEnum;
 import com.zzh.xiaohashu.note.biz.enums.NoteVisibleEnum;
 import com.zzh.xiaohashu.note.biz.enums.ResponseCodeEnum;
+import com.zzh.xiaohashu.note.biz.model.dto.DeleteNoteReqDTO;
 import com.zzh.xiaohashu.note.biz.model.dto.FindNoteDetailReqDTO;
 import com.zzh.xiaohashu.note.biz.model.dto.PublishNoteReqDTO;
 import com.zzh.xiaohashu.note.biz.model.dto.UpdateNoteReqDTO;
@@ -448,6 +449,37 @@ public class NoteServiceImpl implements NoteService {
     @Override
     public void deleteNoteLocalCache(Long noteId) {
         LOCAL_CACHE.invalidate(noteId);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Response<Void> deleteNote(DeleteNoteReqDTO deleteNoteReqDTO) {
+        // 笔记 ID
+        Long noteId = deleteNoteReqDTO.getId();
+
+        // 逻辑删除
+        NoteDO noteDO = NoteDO.builder()
+                .id(noteId)
+                .status(NoteStatusEnum.DELETED.getCode())
+                .updateTime(LocalDateTime.now())
+                .build();
+
+        int count = noteDOMapper.updateById(noteDO);
+
+        // 若影响的行数为 0，则表示该笔记不存在
+        if(count==0){
+            throw new BizException(ResponseCodeEnum.NOTE_NOT_FOUND);
+        }
+
+        // 删除缓存
+        String noteDetailKey = RedisKeyConstants.buildNoteDetailKey(noteId);
+        redisTemplate.delete(noteDetailKey);
+
+        // 同步发送广播模式 MQ，将所有实例中的本地缓存都删除掉
+        rocketMQTemplate.syncSend(MQConstants.TOPIC_DELETE_NOTE_LOCAL_CACHE, noteId);
+        log.info("====> MQ：删除笔记本地缓存发送成功...");
+
+        return Response.success();
     }
 
     private void checkNoteVisibleFromVO(Long userId, FindNoteDetailRspVO findNoteDetailRspVO) {

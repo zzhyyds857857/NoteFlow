@@ -1,6 +1,7 @@
 package com.zzh.xiaohashu.note.biz.service;
 
 import com.zzh.framework.common.response.Response;
+import com.zzh.xiaohashu.note.biz.model.dto.DeleteNoteReqDTO;
 import com.zzh.xiaohashu.note.biz.model.dto.FindNoteDetailReqDTO;
 import com.zzh.xiaohashu.note.biz.model.dto.PublishNoteReqDTO;
 import com.zzh.xiaohashu.note.biz.model.dto.UpdateNoteReqDTO;
@@ -36,4 +37,11 @@ public interface NoteService {
      * @param noteId
      */
     void deleteNoteLocalCache(Long noteId);
+
+    /**
+     * 删除笔记
+     * @param deleteNoteReqDTO
+     * @return
+     */
+    Response<Void> deleteNote(DeleteNoteReqDTO deleteNoteReqDTO);
 }
