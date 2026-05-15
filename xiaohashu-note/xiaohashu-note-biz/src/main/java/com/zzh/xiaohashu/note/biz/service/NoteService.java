@@ -1,10 +1,7 @@
 package com.zzh.xiaohashu.note.biz.service;
 
 import com.zzh.framework.common.response.Response;
-import com.zzh.xiaohashu.note.biz.model.dto.DeleteNoteReqDTO;
-import com.zzh.xiaohashu.note.biz.model.dto.FindNoteDetailReqDTO;
-import com.zzh.xiaohashu.note.biz.model.dto.PublishNoteReqDTO;
-import com.zzh.xiaohashu.note.biz.model.dto.UpdateNoteReqDTO;
+import com.zzh.xiaohashu.note.biz.model.dto.*;
 import com.zzh.xiaohashu.note.biz.model.vo.FindNoteDetailRspVO;
 
 import java.util.concurrent.ExecutionException;
@@ -44,4 +41,11 @@ public interface NoteService {
      * @return
      */
     Response<Void> deleteNote(DeleteNoteReqDTO deleteNoteReqDTO);
+
+    /**
+     * 笔记仅对自己可见
+     * @param updateNoteVisibleOnlyMeReqDTO
+     * @return
+     */
+    Response<Void> visibleOnlyMe(UpdateNoteVisibleOnlyMeReqDTO updateNoteVisibleOnlyMeReqDTO);
 }

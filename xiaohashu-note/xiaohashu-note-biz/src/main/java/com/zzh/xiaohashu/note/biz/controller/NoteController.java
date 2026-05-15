@@ -2,10 +2,7 @@ package com.zzh.xiaohashu.note.biz.controller;
 
 import com.zzh.framework.biz.operationlog.aspect.ApiOperationLog;
 import com.zzh.framework.common.response.Response;
-import com.zzh.xiaohashu.note.biz.model.dto.DeleteNoteReqDTO;
-import com.zzh.xiaohashu.note.biz.model.dto.FindNoteDetailReqDTO;
-import com.zzh.xiaohashu.note.biz.model.dto.PublishNoteReqDTO;
-import com.zzh.xiaohashu.note.biz.model.dto.UpdateNoteReqDTO;
+import com.zzh.xiaohashu.note.biz.model.dto.*;
 import com.zzh.xiaohashu.note.biz.model.vo.FindNoteDetailRspVO;
 import com.zzh.xiaohashu.note.biz.service.NoteService;
 import jakarta.annotation.Resource;
@@ -46,5 +43,11 @@ public class NoteController {
     @ApiOperationLog(description = "删除笔记")
     public Response<Void> deleteNote(@Validated @RequestBody DeleteNoteReqDTO deleteNoteReqDTO) {
         return noteService.deleteNote(deleteNoteReqDTO);
+    }
+
+    @PostMapping(value = "/visible/onlyme")
+    @ApiOperationLog(description = "笔记仅对自己可见")
+    public Response<Void> visibleOnlyMe(@Validated @RequestBody UpdateNoteVisibleOnlyMeReqDTO updateNoteVisibleOnlyMeReqDTO) {
+        return noteService.visibleOnlyMe(updateNoteVisibleOnlyMeReqDTO);
     }
 }

@@ -3,6 +3,7 @@ package com.zzh.xiaohashu.note.biz.service.impl;
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.RandomUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.google.common.base.Preconditions;
@@ -19,10 +20,7 @@ import com.zzh.xiaohashu.note.biz.enums.NoteStatusEnum;
 import com.zzh.xiaohashu.note.biz.enums.NoteTypeEnum;
 import com.zzh.xiaohashu.note.biz.enums.NoteVisibleEnum;
 import com.zzh.xiaohashu.note.biz.enums.ResponseCodeEnum;
-import com.zzh.xiaohashu.note.biz.model.dto.DeleteNoteReqDTO;
-import com.zzh.xiaohashu.note.biz.model.dto.FindNoteDetailReqDTO;
-import com.zzh.xiaohashu.note.biz.model.dto.PublishNoteReqDTO;
-import com.zzh.xiaohashu.note.biz.model.dto.UpdateNoteReqDTO;
+import com.zzh.xiaohashu.note.biz.model.dto.*;
 import com.zzh.xiaohashu.note.biz.model.vo.FindNoteDetailRspVO;
 import com.zzh.xiaohashu.note.biz.rpc.DistributedIdGeneratorRpcService;
 import com.zzh.xiaohashu.note.biz.rpc.KeyValueRpcService;
@@ -474,6 +472,41 @@ public class NoteServiceImpl implements NoteService {
         // 删除缓存
         String noteDetailKey = RedisKeyConstants.buildNoteDetailKey(noteId);
         redisTemplate.delete(noteDetailKey);
+
+        // 同步发送广播模式 MQ，将所有实例中的本地缓存都删除掉
+        rocketMQTemplate.syncSend(MQConstants.TOPIC_DELETE_NOTE_LOCAL_CACHE, noteId);
+        log.info("====> MQ：删除笔记本地缓存发送成功...");
+
+        return Response.success();
+    }
+
+    @Override
+    public Response<Void> visibleOnlyMe(UpdateNoteVisibleOnlyMeReqDTO updateNoteVisibleOnlyMeReqDTO) {
+        // 笔记 ID
+        Long noteId = updateNoteVisibleOnlyMeReqDTO.getId();
+
+        // 构建更新 DO 实体类
+        NoteDO noteDO = NoteDO.builder()
+                .id(noteId)
+                .visible(NoteVisibleEnum.PRIVATE.getCode())// 可见性设置为仅对自己可见
+                .updateTime(LocalDateTime.now())
+                .build();
+
+        UpdateWrapper<NoteDO> updateWrapper = new UpdateWrapper<>();
+        updateWrapper.eq("id", noteId)
+                .eq("status", NoteStatusEnum.NORMAL.getCode());
+
+        // 执行更新 SQL
+        int count = noteDOMapper.update(noteDO, updateWrapper);
+
+        // 若影响的行数为 0，则表示该笔记无法修改为仅自己可见
+        if (count == 0) {
+            throw new BizException(ResponseCodeEnum.NOTE_CANT_VISIBLE_ONLY_ME);
+        }
+
+        // 删除 Redis 缓存
+        String noteDetailRedisKey = RedisKeyConstants.buildNoteDetailKey(noteId);
+        redisTemplate.delete(noteDetailRedisKey);
 
         // 同步发送广播模式 MQ，将所有实例中的本地缓存都删除掉
         rocketMQTemplate.syncSend(MQConstants.TOPIC_DELETE_NOTE_LOCAL_CACHE, noteId);

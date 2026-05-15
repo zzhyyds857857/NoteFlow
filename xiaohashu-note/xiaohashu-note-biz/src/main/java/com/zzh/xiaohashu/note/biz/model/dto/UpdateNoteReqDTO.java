@@ -8,6 +8,11 @@ import lombok.NoArgsConstructor;
 
 import java.util.List;
 
+/**
+ * @author zzh
+ * @description 更新笔记请求参数
+ * @date 2022/3/23 11:01
+ */
 @Data
 @AllArgsConstructor
 @NoArgsConstructor
