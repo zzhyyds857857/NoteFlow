@@ -12,7 +12,7 @@ mybatis-plus:
   # Mapper XML 文件路径
   mapper-locations: classpath:/mapper/**/*.xml
   # 实体类扫描路径
-  type-aliases-package: com.zzh.xiaohashu.note.biz.domain.dataobject
+  type-aliases-package: com.zzh.xiaohashu.user.biz.domain.dataobject
   configuration:
     # 驼峰命名转换
     map-underscore-to-camel-case: true
