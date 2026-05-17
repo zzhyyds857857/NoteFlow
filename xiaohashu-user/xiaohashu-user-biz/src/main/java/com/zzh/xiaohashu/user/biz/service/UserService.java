@@ -1,13 +1,12 @@
 package com.zzh.xiaohashu.user.biz.service;
 
 import com.zzh.framework.common.response.Response;
-import com.zzh.xiaohashu.user.dto.req.FindUserByIdReqDTO;
-import com.zzh.xiaohashu.user.dto.req.FindUserByPhoneReqDTO;
-import com.zzh.xiaohashu.user.dto.req.RegisterUserReqDTO;
+import com.zzh.xiaohashu.user.dto.req.*;
 import com.zzh.xiaohashu.user.biz.model.dto.UpdateUserInfoReqDTO;
-import com.zzh.xiaohashu.user.dto.req.UpdateUserPasswordReqDTO;
 import com.zzh.xiaohashu.user.dto.resp.FindUserByIdRspVO;
 import com.zzh.xiaohashu.user.dto.resp.FindUserByPhoneRspVO;
+
+import java.util.List;
 
 /**
  * @Description: 用户业务
@@ -54,4 +53,12 @@ public interface UserService {
      * @return
      */
     Response<FindUserByIdRspVO> findById(FindUserByIdReqDTO findUserByIdReqDTO);
+
+    /**
+     * 批量根据用户 ID 查询用户信息
+     *
+     * @param findUsersByIdsReqDTO
+     * @return
+     */
+    Response<List<FindUserByIdRspVO>> findByIds(FindUsersByIdsReqDTO findUsersByIdsReqDTO);
 }

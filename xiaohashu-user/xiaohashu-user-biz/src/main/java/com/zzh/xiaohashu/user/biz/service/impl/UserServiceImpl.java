@@ -1,9 +1,12 @@
 package com.zzh.xiaohashu.user.biz.service.impl;
 
+import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.RandomUtil;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.google.common.base.Preconditions;
+import com.google.common.collect.Lists;
 import com.zzh.framework.biz.context.context.LoginUserContextHolder;
 import com.zzh.framework.common.eumns.DeletedEnum;
 import com.zzh.framework.common.eumns.StatusEnum;
@@ -12,9 +15,7 @@ import com.zzh.framework.common.response.Response;
 import com.zzh.framework.common.util.JsonUtils;
 import com.zzh.framework.common.util.ParamUtils;
 import com.zzh.xiaohashu.user.biz.rpc.DistributedIdGeneratorRpcService;
-import com.zzh.xiaohashu.user.dto.req.FindUserByIdReqDTO;
-import com.zzh.xiaohashu.user.dto.req.FindUserByPhoneReqDTO;
-import com.zzh.xiaohashu.user.dto.req.RegisterUserReqDTO;
+import com.zzh.xiaohashu.user.dto.req.*;
 import com.zzh.xiaohashu.user.biz.constant.RedisKeyConstants;
 import com.zzh.xiaohashu.user.biz.constant.RoleConstants;
 import com.zzh.xiaohashu.user.biz.domain.dataobject.RoleDO;
@@ -28,13 +29,16 @@ import com.zzh.xiaohashu.user.biz.enums.SexEnum;
 import com.zzh.xiaohashu.user.biz.model.dto.UpdateUserInfoReqDTO;
 import com.zzh.xiaohashu.user.biz.rpc.OssRpcService;
 import com.zzh.xiaohashu.user.biz.service.UserService;
-import com.zzh.xiaohashu.user.dto.req.UpdateUserPasswordReqDTO;
 import com.zzh.xiaohashu.user.dto.resp.FindUserByIdRspVO;
 import com.zzh.xiaohashu.user.dto.resp.FindUserByPhoneRspVO;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.checkerframework.checker.nullness.qual.Nullable;
+import org.springframework.dao.DataAccessException;
+import org.springframework.data.redis.core.RedisOperations;
 import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.data.redis.core.SessionCallback;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -44,8 +48,10 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 
 @Service
 @Slf4j
@@ -338,7 +344,12 @@ public class UserServiceImpl implements UserService {
         }
 
         // 根据用户 ID 查询用户信息
-        UserDO userDO = userDOMapper.selectById(userId);
+        LambdaQueryWrapper<UserDO> queryWrapper = new LambdaQueryWrapper<>();
+        queryWrapper.select(UserDO::getId,UserDO::getNickname,UserDO::getAvatar,UserDO::getIntroduction)
+                .eq(UserDO::getId,userId)
+                .eq(UserDO::getStatus,0)
+                .eq(UserDO::getIsDeleted,false);
+        UserDO userDO = userDOMapper.selectOne(queryWrapper);
 
         // 判空
         if (Objects.isNull(userDO)) {
@@ -358,6 +369,7 @@ public class UserServiceImpl implements UserService {
                 .id(userId)
                 .nickName(userDO.getNickname())
                 .avatar(userDO.getAvatar())
+                .introduction(userDO.getIntroduction())
                 .build();
 
         // 异步将用户信息存入 Redis 缓存，提升响应速度
@@ -369,5 +381,111 @@ public class UserServiceImpl implements UserService {
         });
 
         return Response.success(findUserByIdRspVO);
+    }
+
+    @Override
+    public Response<List<FindUserByIdRspVO>> findByIds(FindUsersByIdsReqDTO findUsersByIdsReqDTO) {
+        // 需要查询的用户 ID 集合
+        List<Long> userIds = findUsersByIdsReqDTO.getIds();
+        // 构建 Redis Key 集合
+        List<String> redisKeys = userIds.stream().map(RedisKeyConstants::buildUserInfoKey).toList();
+        // 先从 Redis 缓存中查, multiGet 批量查询提升性能 一次性从 Redis 获取多个key的值
+        List<Object> redisValues = redisTemplate.opsForValue().multiGet(redisKeys);
+
+        // 如果缓存中不为空
+        if(CollUtil.isNotEmpty(redisValues)){
+            // 过滤掉为空的数据
+            redisValues=redisValues.stream().filter(Objects::nonNull).toList();
+        }
+
+        // 返参
+        List<FindUserByIdRspVO> findUserByIdRspVOS= Lists.newArrayList();
+
+        // 将过滤后的缓存集合，转换为 VO 返参实体类
+        if(CollUtil.isNotEmpty(redisValues)){
+            findUserByIdRspVOS = redisValues.stream()
+                    .map(redisvalue -> JsonUtils.parseObject(String.valueOf(redisvalue), FindUserByIdRspVO.class))
+                    .collect(Collectors.toList());
+        }
+
+        // 如果被查询的用户信息，都在 Redis 缓存中, 则直接返回
+        if(CollUtil.size(userIds)==CollUtil.size(findUserByIdRspVOS)){
+            return Response.success(findUserByIdRspVOS);
+        }
+
+        // 还有另外两种情况：一种是缓存里没有用户信息数据，还有一种是缓存里数据不全，需要从数据库中补充
+        // 筛选出缓存里没有的用户数据，去查数据库
+
+        List<Long> userIdsNeedQuery = null;
+
+        if(CollUtil.isNotEmpty(findUserByIdRspVOS)){
+            // 将 findUserInfoByIdRspDTOS 集合转 Map
+            Map<Long, FindUserByIdRspVO> map = findUserByIdRspVOS.stream()
+                    .collect(Collectors.toMap(FindUserByIdRspVO::getId, findUserByIdRspVO -> findUserByIdRspVO));
+
+            // 筛选出需要查 DB 的用户 ID
+            userIdsNeedQuery = userIds.stream().filter(id -> Objects.isNull(map.get(id))).toList();
+        }
+        else {
+            // 缓存中一条用户信息都没查到，则提交的用户 ID 集合都需要查数据库
+            userIdsNeedQuery = userIds;
+        }
+        // 从数据库中批量查询
+        LambdaQueryWrapper<UserDO> querywrapper = new LambdaQueryWrapper<>();
+        querywrapper.select(UserDO::getId,UserDO::getNickname,UserDO::getAvatar,UserDO::getIntroduction)
+                .in(UserDO::getId,userIdsNeedQuery)
+                .eq(UserDO::getStatus,0)
+                .eq(UserDO::getIsDeleted,false);
+        List<UserDO> userDOS = userDOMapper.selectList(querywrapper);
+
+        List<FindUserByIdRspVO> findUserByIdRspVOS2 = null;
+
+        // 若数据库查询的记录不为空
+        if(CollUtil.isNotEmpty(userDOS)){
+            // DO 转 VO
+            findUserByIdRspVOS2 = userDOS.stream().map(userDO -> FindUserByIdRspVO.builder()
+                    .id(userDO.getId())
+                    .nickName(userDO.getNickname())
+                    .avatar(userDO.getAvatar())
+                    .introduction(userDO.getIntroduction()).build())
+                    .collect(Collectors.toList());
+
+            //异步线程将用户信息同步到 Redis 中
+            List<FindUserByIdRspVO> finalFindUserByIdRspVOS = findUserByIdRspVOS2;
+            threadPoolTaskExecutor.submit(() -> {
+                // VO 集合转 Map 方便根据用户 ID 获取对应的 VO 实体类
+                Map<Long, FindUserByIdRspVO> map = finalFindUserByIdRspVOS.stream()
+                        .collect(Collectors.toMap(FindUserByIdRspVO::getId, findUserByIdRspVO -> findUserByIdRspVO));
+
+                // 执行 pipeline 操作
+                redisTemplate.executePipelined(new SessionCallback<>() {
+                    //SessionCallback 回调接口，用于在 Redis 会话中执行一系列操作
+                    @Override
+                    public Object execute(RedisOperations operations) {// 在这里执行多个Redis命令 所有命令通过同一个连接中批量执行发送
+                        for (UserDO userDO : userDOS) {
+                            Long userId = userDO.getId();
+
+                            // 用户信息缓存 Redis Key
+                            String userInfoRedisKey = RedisKeyConstants.buildUserInfoKey(userId);
+
+                            // VO 转 JSON 字符串
+                            FindUserByIdRspVO findUserByIdRspVO = map.get(userId);
+                            String value = JsonUtils.toJsonString(findUserByIdRspVO);
+
+                            // 过期时间（保底1天 + 随机秒数，将缓存过期时间打散，防止同一时间大量缓存失效，导致数据库压力太大）
+                            long expireSeconds = 60*60*24 + RandomUtil.randomInt(60*60*24);
+                            operations.opsForValue().set(userInfoRedisKey, value, expireSeconds, TimeUnit.SECONDS);
+                            // 命令被加入管道队列，不立即执行
+                        }
+                        return null;//不需要返回所有命令的响应列表
+                    }
+                });
+            });
+        }
+        // 合并数据
+        if(CollUtil.isNotEmpty(findUserByIdRspVOS2)){
+            findUserByIdRspVOS.addAll(findUserByIdRspVOS2);
+        }
+        return Response.success(findUserByIdRspVOS);
     }
 }
