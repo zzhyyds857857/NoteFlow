@@ -6,19 +6,28 @@ import com.zzh.framework.biz.context.context.LoginUserContextHolder;
 import com.zzh.framework.common.exception.BizException;
 import com.zzh.framework.common.response.Response;
 import com.zzh.framework.common.util.DateUtils;
+import com.zzh.framework.common.util.JsonUtils;
 import com.zzh.xiaohashu.user.dto.resp.FindUserByIdRspVO;
+import com.zzh.xiaohashu.user.relation.biz.constant.MQConstants;
 import com.zzh.xiaohashu.user.relation.biz.constant.RedisKeyConstants;
 import com.zzh.xiaohashu.user.relation.biz.domain.dataobject.FollowingDO;
 import com.zzh.xiaohashu.user.relation.biz.domain.mapper.FollowingDOMapper;
 import com.zzh.xiaohashu.user.relation.biz.enums.LuaResultEnum;
 import com.zzh.xiaohashu.user.relation.biz.enums.ResponseCodeEnum;
+import com.zzh.xiaohashu.user.relation.biz.model.dto.FollowUserMqDTO;
 import com.zzh.xiaohashu.user.relation.biz.model.dto.FollowUserReqDTO;
 import com.zzh.xiaohashu.user.relation.biz.rpc.UserRpcService;
 import com.zzh.xiaohashu.user.relation.biz.service.RelationService;
 import jakarta.annotation.Resource;
+import lombok.extern.slf4j.Slf4j;
+import org.apache.rocketmq.client.producer.SendCallback;
+import org.apache.rocketmq.client.producer.SendResult;
+import org.apache.rocketmq.spring.core.RocketMQTemplate;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
+import org.springframework.messaging.Message;
+import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.scripting.support.ResourceScriptSource;
 import org.springframework.stereotype.Service;
 
@@ -28,6 +37,7 @@ import java.util.List;
 import java.util.Objects;
 
 @Service
+@Slf4j
 public class RelationServiceImpl implements RelationService {
     @Resource
     private UserRpcService userRpcService;
@@ -35,6 +45,9 @@ public class RelationServiceImpl implements RelationService {
     private RedisTemplate<String, Object> redisTemplate;
     @Resource
     private FollowingDOMapper followingDOMapper;
+    @Resource
+    private RocketMQTemplate rocketMQTemplate;
+
     @Override
     public Response<Void> follow(FollowUserReqDTO followUserReqDTO) {
         // 关注的用户 ID
@@ -63,7 +76,6 @@ public class RelationServiceImpl implements RelationService {
         //ClassPathResource() 从 classpath（资源目录）加载 Lua 脚本文件
         //ResourceScriptSource() 将 ClassPathResource 包装成脚本源对象
         script.setScriptSource(new ResourceScriptSource(new ClassPathResource("/lua/follow_check_and_add.lua")));
-
 
         // 指定 Lua 脚本返回值的数据类型
         script.setResultType(Long.class);
@@ -114,7 +126,35 @@ public class RelationServiceImpl implements RelationService {
     }
 
 
-        // TODO: 发送 MQ
+        // 发送 MQ
+        // 构建消息体 DTO
+        FollowUserMqDTO followUserMqDTO = FollowUserMqDTO.builder()
+                .userId(userId)
+                .followUserId(followUserId)
+                .createTime(now)
+                .build();
+
+        // 构建消息对象，并将 DTO 转成 Json 字符串设置到消息体中
+        Message<String> message = MessageBuilder.withPayload(JsonUtils.toJsonString(followUserMqDTO))
+                .build();
+
+        // 通过冒号连接, 可让 MQ 发送给主题 Topic 时，携带上标签 Tag
+        String destination = MQConstants.TOPIC_FOLLOW_OR_UNFOLLOW + ":" + MQConstants.TAG_FOLLOW;
+
+        log.info("==> 开始发送关注操作 MQ, 消息体: {}", followUserMqDTO);
+
+        // 异步发送 MQ 消息，提升接口响应速度
+        rocketMQTemplate.asyncSend(destination, message, new SendCallback() {
+            @Override
+            public void onSuccess(SendResult sendResult) {
+                log.info("==> MQ 发送成功，SendResult: {}", sendResult);
+            }
+
+            @Override
+            public void onException(Throwable throwable) {
+                log.error("==> MQ 发送异常: ", throwable);
+            }
+        });
 
         return Response.success();
     }

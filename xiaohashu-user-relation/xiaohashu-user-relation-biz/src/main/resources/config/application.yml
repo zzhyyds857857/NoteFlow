@@ -27,3 +27,6 @@ mybatis-plus:
       # 逻辑未删除值
       logic-not-delete-value: 0
 
+mq-consumer: # MQ 消费者
+  follow-unfollow: # 关注、取关
+    rate-limit: 5000 # 每秒限流阈值
