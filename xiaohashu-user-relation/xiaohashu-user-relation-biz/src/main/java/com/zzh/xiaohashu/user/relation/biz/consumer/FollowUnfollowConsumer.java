@@ -1,5 +1,6 @@
 package com.zzh.xiaohashu.user.relation.biz.consumer;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.google.common.util.concurrent.RateLimiter;
 import com.zzh.framework.common.util.DateUtils;
 import com.zzh.framework.common.util.JsonUtils;
@@ -10,6 +11,7 @@ import com.zzh.xiaohashu.user.relation.biz.domain.dataobject.FollowingDO;
 import com.zzh.xiaohashu.user.relation.biz.domain.mapper.FansDOMapper;
 import com.zzh.xiaohashu.user.relation.biz.domain.mapper.FollowingDOMapper;
 import com.zzh.xiaohashu.user.relation.biz.model.dto.FollowUserMqDTO;
+import com.zzh.xiaohashu.user.relation.biz.model.dto.UnfollowUserMqDTO;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.rocketmq.common.message.Message;
@@ -66,9 +68,10 @@ public class FollowUnfollowConsumer implements RocketMQListener<Message> {
             handleFollowTagMessage(bodyJsonStr);
         }
         else if(Objects.equals(tags, MQConstants.TAG_UNFOLLOW)){
-
+            handleUnfollowTagMessage(bodyJsonStr);
         }
     }
+
 
     /**
      * 处理关注标签的消息
@@ -130,6 +133,49 @@ public class FollowUnfollowConsumer implements RocketMQListener<Message> {
             String fansRedisKey = RedisKeyConstants.buildUserFansKey(followUserId);
             // 执行脚本
             redisTemplate.execute(script, Collections.singletonList(fansRedisKey), userId, timestamp);
+        }
+    }
+
+    private void handleUnfollowTagMessage(String bodyJsonStr) {
+        // 将消息体 Json 字符串转为 DTO 对象
+        UnfollowUserMqDTO unfollowUserMqDTO = JsonUtils.parseObject(bodyJsonStr, UnfollowUserMqDTO.class);
+
+        // 判空
+        if(Objects.isNull(unfollowUserMqDTO)) return;
+
+        Long userId = unfollowUserMqDTO.getUserId();
+        Long unfollowUserId = unfollowUserMqDTO.getUnfollowUserId();
+        LocalDateTime createTime = unfollowUserMqDTO.getCreateTime();
+
+        // 编程式提交事务
+        boolean isSuccess = Boolean.TRUE.equals(transactionTemplate.execute(status -> {
+            try {
+                // 取关成功需要删除数据库两条记录
+                // 关注表：一条记录
+                LambdaQueryWrapper<FollowingDO> wrapper = new LambdaQueryWrapper<>();
+                wrapper.eq(FollowingDO::getUserId, userId)
+                        .eq(FollowingDO::getFollowingUserId, unfollowUserId);
+                int count = followingDOMapper.delete(wrapper);
+
+                // 粉丝表：一条记录
+                if (count > 0) {
+                    fansDOMapper.delete(new LambdaQueryWrapper<FansDO>()
+                            .eq(FansDO::getUserId, unfollowUserId)
+                            .eq(FansDO::getFansUserId, userId));
+                }
+            } catch (Exception ex) {
+                status.setRollbackOnly(); // 标记事务为回滚
+                log.error("", ex);
+            }
+            return false;
+        }));
+
+        // 若数据库删除成功，更新 Redis，将自己从被取注用户的 ZSet 粉丝列表删除
+        if (isSuccess) {
+            // 被取关用户的粉丝列表 Redis Key
+            String fansRedisKey = RedisKeyConstants.buildUserFansKey(unfollowUserId);
+            // 删除指定粉丝
+            redisTemplate.opsForZSet().remove(fansRedisKey, userId);
         }
     }
 }

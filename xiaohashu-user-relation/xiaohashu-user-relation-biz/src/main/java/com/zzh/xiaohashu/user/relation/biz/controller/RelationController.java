@@ -3,6 +3,7 @@ package com.zzh.xiaohashu.user.relation.biz.controller;
 import com.zzh.framework.biz.operationlog.aspect.ApiOperationLog;
 import com.zzh.framework.common.response.Response;
 import com.zzh.xiaohashu.user.relation.biz.model.dto.FollowUserReqDTO;
+import com.zzh.xiaohashu.user.relation.biz.model.dto.UnfollowUserReqDTO;
 import com.zzh.xiaohashu.user.relation.biz.service.RelationService;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
@@ -21,7 +22,13 @@ public class RelationController {
 
     @PostMapping("/follow")
     @ApiOperationLog(description = "关注用户")
-    public Response<?> follow(@Validated @RequestBody FollowUserReqDTO followUserReqDTO) {
+    public Response<Void> follow(@Validated @RequestBody FollowUserReqDTO followUserReqDTO) {
         return relationService.follow(followUserReqDTO);
+    }
+
+    @PostMapping("/unfollow")
+    @ApiOperationLog(description = "取关用户")
+    public Response<Void> unfollow(@Validated @RequestBody UnfollowUserReqDTO unfollowUserReqDTO) {
+        return relationService.unfollow(unfollowUserReqDTO);
     }
 }
