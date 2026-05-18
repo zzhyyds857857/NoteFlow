@@ -2,9 +2,11 @@ package com.zzh.xiaohashu.user.relation.biz.service;
 
 import com.zzh.framework.common.response.PageResponse;
 import com.zzh.framework.common.response.Response;
+import com.zzh.xiaohashu.user.relation.biz.model.dto.FindFansListReqDTO;
 import com.zzh.xiaohashu.user.relation.biz.model.dto.FindFollowingListReqDTO;
 import com.zzh.xiaohashu.user.relation.biz.model.dto.FollowUserReqDTO;
 import com.zzh.xiaohashu.user.relation.biz.model.dto.UnfollowUserReqDTO;
+import com.zzh.xiaohashu.user.relation.biz.model.vo.FindFansUserRspVO;
 import com.zzh.xiaohashu.user.relation.biz.model.vo.FindFollowingUserRspVO;
 
 public interface RelationService {
@@ -29,4 +31,11 @@ public interface RelationService {
      * @return
      */
     PageResponse<FindFollowingUserRspVO> findFollowingList(FindFollowingListReqDTO findFollowingListReqDTO);
+
+    /**
+     * 查询用户粉丝列表
+     * @param findFansListReqDTO
+     * @return
+     */
+    PageResponse<FindFansUserRspVO> findFansList(FindFansListReqDTO findFansListReqDTO);
 }
