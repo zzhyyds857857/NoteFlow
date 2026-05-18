@@ -2,8 +2,11 @@ package com.zzh.xiaohashu.user.relation.biz.service.impl;
 
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.RandomUtil;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.zzh.framework.biz.context.context.LoginUserContextHolder;
 import com.zzh.framework.common.exception.BizException;
+import com.zzh.framework.common.response.PageResponse;
 import com.zzh.framework.common.response.Response;
 import com.zzh.framework.common.util.DateUtils;
 import com.zzh.framework.common.util.JsonUtils;
@@ -14,10 +17,8 @@ import com.zzh.xiaohashu.user.relation.biz.domain.dataobject.FollowingDO;
 import com.zzh.xiaohashu.user.relation.biz.domain.mapper.FollowingDOMapper;
 import com.zzh.xiaohashu.user.relation.biz.enums.LuaResultEnum;
 import com.zzh.xiaohashu.user.relation.biz.enums.ResponseCodeEnum;
-import com.zzh.xiaohashu.user.relation.biz.model.dto.FollowUserMqDTO;
-import com.zzh.xiaohashu.user.relation.biz.model.dto.FollowUserReqDTO;
-import com.zzh.xiaohashu.user.relation.biz.model.dto.UnfollowUserMqDTO;
-import com.zzh.xiaohashu.user.relation.biz.model.dto.UnfollowUserReqDTO;
+import com.zzh.xiaohashu.user.relation.biz.model.dto.*;
+import com.zzh.xiaohashu.user.relation.biz.model.vo.FindFollowingUserRspVO;
 import com.zzh.xiaohashu.user.relation.biz.rpc.UserRpcService;
 import com.zzh.xiaohashu.user.relation.biz.service.RelationService;
 import jakarta.annotation.Resource;
@@ -30,6 +31,7 @@ import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.support.MessageBuilder;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.scripting.support.ResourceScriptSource;
 import org.springframework.stereotype.Service;
 
@@ -37,6 +39,7 @@ import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 @Service
 @Slf4j
@@ -49,6 +52,8 @@ public class RelationServiceImpl implements RelationService {
     private FollowingDOMapper followingDOMapper;
     @Resource
     private RocketMQTemplate rocketMQTemplate;
+    @Resource
+    private ThreadPoolTaskExecutor threadPoolTaskExecutor;
 
     @Override
     public Response<Void> follow(FollowUserReqDTO followUserReqDTO) {
@@ -271,6 +276,159 @@ public class RelationServiceImpl implements RelationService {
         });
 
         return Response.success();
+    }
+
+    @Override
+    public PageResponse<FindFollowingUserRspVO> findFollowingList(FindFollowingListReqDTO findFollowingListReqDTO) {
+        // 想要查询的用户 ID
+        Long userId = findFollowingListReqDTO.getUserId();
+        // 请求页码
+        Integer pageNo = findFollowingListReqDTO.getPageNo();
+
+        // 先从 Redis 中查询
+        String followingListRedisKey = RedisKeyConstants.buildUserFollowingKey(userId);
+
+        // 查询目标用户关注列表 ZSet 的总数据量
+        Long total = redisTemplate.opsForZSet().zCard(followingListRedisKey);
+
+        // 每页展示 10 条数据
+        Long pageSize=10L;
+        
+        // 返参
+        List<FindFollowingUserRspVO> findFollowingUserRspVOS=null;
+
+        if(total>0){// 缓存中有数据
+            // 计算一共多少页
+            long totalPage = PageResponse.getTotalPage(total, pageSize);
+
+            // 请求的页码超出了总页数
+            if(pageNo>totalPage){
+                return PageResponse.success(null, pageNo, total);
+            }
+
+            // 准备从 Redis 中查询 ZSet 分页数据
+            // 每页 10 个元素，计算偏移量
+            long offset = (pageNo - 1) * pageSize;
+
+            // 使用 ZREVRANGEBYSCORE 命令按 score 降序获取元素，同时使用 LIMIT 子句实现分页
+            // 注意：这里使用了 Double.POSITIVE_INFINITY（无上限） 和 Double.NEGATIVE_INFINITY（无下限） 作为分数范围
+            // 因为关注列表最多有 1000 个元素，这样可以确保获取到所有的元素
+            Set<Object> followingUserIdsSet = redisTemplate
+                    .opsForZSet().reverseRangeByScore(followingListRedisKey, Double.NEGATIVE_INFINITY, Double.POSITIVE_INFINITY, offset, pageSize);
+
+
+            if(CollUtil.isNotEmpty(followingUserIdsSet)){
+                // 提取所有用户 ID 到集合中
+                List<Long> userIds = followingUserIdsSet.stream().map(object -> Long.valueOf(object.toString())).toList();
+
+                // RPC: 批量查询用户信息
+                List<FindUserByIdRspVO> findUserByIdRspDTOS = userRpcService.findByIds(userIds);
+
+                // 若不为空，DTO 转 VO
+                if(CollUtil.isNotEmpty(findUserByIdRspDTOS)){
+                    findFollowingUserRspVOS = findUserByIdRspDTOS.stream()
+                            .map(findUserByIdRspVO -> FindFollowingUserRspVO.builder()
+                                    .userId(userId)
+                                    .avatar(findUserByIdRspVO.getAvatar())
+                                    .nickname(findUserByIdRspVO.getNickName())
+                                    .introduction(findUserByIdRspVO.getIntroduction())
+                                    .build()).toList();
+                }
+            }
+        }
+        else {
+            // 若 Redis 中没有数据，则从数据库查询
+            // 先查询关注列表的总数据量
+            LambdaQueryWrapper<FollowingDO> queryWrapper = new LambdaQueryWrapper<>();
+            queryWrapper.eq(FollowingDO::getUserId, userId);
+            Long count = followingDOMapper.selectCount(queryWrapper);
+
+            // 赋值真实的总数据量
+            total = count;
+
+            // 计算一共多少页
+            long totalPage = PageResponse.getTotalPage(count, pageSize);
+
+            // 请求的页码超出了总页数
+            if (pageNo > totalPage) return PageResponse.success(null, pageNo, count);
+
+            // 分页查询关注列表
+            Page<FollowingDO> page= new Page<>(pageNo, pageSize);// 分页对象 当前页码、每页条数
+            LambdaQueryWrapper<FollowingDO> wrapper = new LambdaQueryWrapper<>();
+            wrapper.eq(FollowingDO::getUserId, userId)
+                    .orderByDesc(FollowingDO::getCreateTime);
+            Page<FollowingDO> result = followingDOMapper.selectPage(page, wrapper);
+            List<FollowingDO> followingDOS = result.getRecords();
+
+
+            if(CollUtil.isNotEmpty(followingDOS)){
+                // 提取所有关注用户 ID 到集合中
+                List<Long> userIds = followingDOS.stream().map(FollowingDO::getFollowingUserId).toList();
+
+                // RPC: 调用用户服务，并将 userId 转换为 VO返回
+                findFollowingUserRspVOS = rpcUserServiceAndDTO2VO(userIds, findFollowingUserRspVOS);
+
+                // 异步将关注列表全量同步到 Redis
+                threadPoolTaskExecutor.submit(() -> syncFollowingList2Redis(userId));
+
+            }
+
+
+
+        }
+        return PageResponse.success(findFollowingUserRspVOS, pageNo, total);
+    }
+
+    /**
+     * 异步将关注列表全量同步到 Redis
+     * @param userId
+     */
+    private void syncFollowingList2Redis(Long userId) {
+        // 查询全量关注用户列表（1000位用户）
+        LambdaQueryWrapper<FollowingDO> queryWrapper = new LambdaQueryWrapper<>();
+        Page<FollowingDO> page = new Page<>(1, 1000);
+        queryWrapper.select(FollowingDO::getFollowingUserId, FollowingDO::getCreateTime)
+                .eq(FollowingDO::getUserId, userId)
+                .orderByDesc(FollowingDO::getCreateTime);
+        Page<FollowingDO> result = followingDOMapper.selectPage(page, queryWrapper);
+        List<FollowingDO> followingDOS = result.getRecords();
+        
+        if(CollUtil.isNotEmpty(followingDOS)){
+            // 用户关注列表 Redis Key
+            String followingListRedisKey = RedisKeyConstants.buildUserFollowingKey(userId);
+
+            // 随机过期时间
+            // 保底1天+随机秒数
+            long expireSeconds = 60*60*24 + RandomUtil.randomInt(60*60*24);
+
+            // 构建 Lua 参数
+            Object[] luaArgs = buildLuaArgs(followingDOS, expireSeconds);
+
+            // 执行 Lua 脚本，批量同步关注关系数据到 Redis 中
+            DefaultRedisScript<Long> script = new DefaultRedisScript<>();
+            script.setScriptSource(new ResourceScriptSource(new ClassPathResource("/lua/follow_batch_add_and_expire.lua")));
+            script.setResultType(Long.class);
+            redisTemplate.execute(script,Collections.singletonList(followingListRedisKey),luaArgs);
+        }
+    }
+
+    /**
+     * RPC: 调用用户服务，并将 userIds 转换为 VO
+     *
+     * @param userIds 用户 ID 列表
+     * @param findFollowingUserRspVOS 返回的 VO 列表
+     * @return VO 列表
+     */
+    private List<FindFollowingUserRspVO> rpcUserServiceAndDTO2VO(List<Long> userIds, List<FindFollowingUserRspVO> findFollowingUserRspVOS) {
+        List<FindUserByIdRspVO> findUserByIdRspVOS = userRpcService.findByIds(userIds);
+
+        if(CollUtil.isNotEmpty(findUserByIdRspVOS)){
+            findFollowingUserRspVOS = findUserByIdRspVOS.stream().map(findUserByIdRspVO -> FindFollowingUserRspVO
+                    .builder().userId(findUserByIdRspVO.getId()).avatar(findUserByIdRspVO.getAvatar())
+                    .nickname(findUserByIdRspVO.getNickName())
+                    .introduction(findUserByIdRspVO.getIntroduction()).build()).toList();
+        }
+        return findFollowingUserRspVOS;
     }
 
     /**
