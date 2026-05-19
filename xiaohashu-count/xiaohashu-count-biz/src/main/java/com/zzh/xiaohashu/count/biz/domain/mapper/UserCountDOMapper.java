@@ -1,0 +1,32 @@
+package com.zzh.xiaohashu.count.biz.domain.mapper;
+
+import com.zzh.xiaohashu.count.biz.domain.dataobject.UserCountDO;
+import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import org.apache.ibatis.annotations.Param;
+
+/**
+ * <p>
+ * 用户计数表 Mapper 接口
+ * </p>
+ *
+ * @author zzh
+ * @since 2026-05-18
+ */
+public interface UserCountDOMapper extends BaseMapper<UserCountDO> {
+    /**
+     * 添加或更新粉丝总数
+     * @param count
+     * @param userId
+     * @return
+     */
+    int insertOrUpdateFansTotalByUserId(@Param("count") Integer count, @Param("userId") Long userId);
+
+    /**
+     * 添加或更新关注总数
+     * @param count
+     * @param userId
+     * @return
+     */
+    int insertOrUpdateFollowingTotalByUserId(@Param("count") Integer count, @Param("userId") Long userId);
+
+}

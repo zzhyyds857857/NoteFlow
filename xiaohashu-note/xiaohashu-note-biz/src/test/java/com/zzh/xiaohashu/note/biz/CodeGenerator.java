@@ -40,7 +40,7 @@ public class CodeGenerator {
                             }});// 设置 XML 输出路径
                 })
                 .strategyConfig(builder -> {
-                    builder.addInclude("t_channel", "t_channel_topic_rel", "t_note", "t_topic")
+                    builder.addInclude("t_note_collection", "t_note_like")
                             .addTablePrefix("t_")// 去掉表前缀 t_
                             .entityBuilder()
                             .enableLombok()// 开启 lombok

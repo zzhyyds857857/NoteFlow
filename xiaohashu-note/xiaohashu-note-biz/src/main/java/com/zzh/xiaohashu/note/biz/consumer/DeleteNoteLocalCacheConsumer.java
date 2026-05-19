@@ -17,7 +17,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @Slf4j
-@RocketMQMessageListener(consumerGroup = "xiaohashu_group", // 使用消费者组来区分不同的消息订阅者 消息谁来处理
+@RocketMQMessageListener(consumerGroup = "xiaohashu_group"+MQConstants.TOPIC_DELETE_NOTE_LOCAL_CACHE, // 使用消费者组来区分不同的消息订阅者 消息谁来处理
         topic = MQConstants.TOPIC_DELETE_NOTE_LOCAL_CACHE, // 消费的主题Topic 消息是什么
         messageModel = MessageModel.BROADCASTING) // 广播模式 所有的消费者都会接收到所有发布到主题的消息
 public class DeleteNoteLocalCacheConsumer implements RocketMQListener<String> {

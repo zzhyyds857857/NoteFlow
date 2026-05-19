@@ -323,7 +323,7 @@ public class RelationServiceImpl implements RelationService {
 
 
             if(CollUtil.isNotEmpty(followingUserIdsSet)){
-                // 提取所有用户 ID 到集合中
+                // 提取所有用户 ID 到集合中 简单类型序列化是直接转为字符串所以反序列化结果就是原始值
                 List<Long> userIds = followingUserIdsSet.stream().map(object -> Long.valueOf(object.toString())).toList();
 
                 // RPC: 批量查询用户信息
@@ -416,12 +416,12 @@ public class RelationServiceImpl implements RelationService {
             // 每页 10 个元素，计算偏移量
             long offset = (pageNo - 1) * pageSize;
 
-            // 使用 ZREVRANGEBYSCORE 命令按 score 降序获取元素，同时使用 LIMIT 子句实现分页
-            Set<Object> followingUserIdsSet = redisTemplate.opsForZSet()
+            // 使用 ZREVRANGEBYSCORE 命令按 score 降序获取元素，同时使用 LIMIT 子句实现分页 score member
+            Set<Object> followingUserIdsSet = redisTemplate.opsForZSet()//只返回 member
                     .reverseRangeByScore(fansListRedisKey, Double.NEGATIVE_INFINITY, Double.POSITIVE_INFINITY, offset, pageSize);
 
             if(CollUtil.isNotEmpty(followingUserIdsSet)){
-                // 提取所有用户 ID 到集合中
+                // 提取所有用户 ID 到集合中 简单类型序列化是直接转为字符串所以反序列化结果就是原始值
                 List<Long> userIds = followingUserIdsSet.stream().map(object -> Long.valueOf(object.toString())).toList();
 
                 // RPC: 批量查询用户信息

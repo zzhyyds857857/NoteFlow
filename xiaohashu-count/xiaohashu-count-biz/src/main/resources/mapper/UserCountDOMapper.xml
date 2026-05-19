@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.zzh.xiaohashu.count.biz.domain.mapper.UserCountDOMapper">
+    <insert id="insertOrUpdateFansTotalByUserId">
+        insert into t_user_count(user_id, fans_total)
+        values (#{userId}, #{count})
+        on duplicate key update fans_total = fans_total + (#{count});-- 记录不存在时插入，存在时更新（累加）
+    </insert>
+    <insert id="insertOrUpdateFollowingTotalByUserId">
+        insert into t_user_count(user_id, following_total)
+        values (#{userId}, #{count})
+        on duplicate key update following_total = following_total + (#{count});-- 记录不存在时插入，存在时更新（累加）
+    </insert>
+</mapper>
