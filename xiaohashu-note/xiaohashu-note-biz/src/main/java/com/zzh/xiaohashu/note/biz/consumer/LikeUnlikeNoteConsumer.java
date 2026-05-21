@@ -1,5 +1,7 @@
 package com.zzh.xiaohashu.note.biz.consumer;
 
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.baomidou.mybatisplus.extension.conditions.update.LambdaUpdateChainWrapper;
 import com.google.common.util.concurrent.RateLimiter;
 import com.zzh.framework.common.util.JsonUtils;
 import com.zzh.xiaohashu.note.biz.constant.MQConstants;
@@ -8,11 +10,15 @@ import com.zzh.xiaohashu.note.biz.domain.mapper.NoteLikeDOMapper;
 import com.zzh.xiaohashu.note.biz.model.dto.LikeUnlikeNoteMqDTO;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.rocketmq.client.producer.SendCallback;
+import org.apache.rocketmq.client.producer.SendResult;
 import org.apache.rocketmq.common.message.Message;
 import org.apache.rocketmq.spring.annotation.ConsumeMode;
 import org.apache.rocketmq.spring.annotation.RocketMQMessageListener;
 import org.apache.rocketmq.spring.core.RocketMQListener;
 
+import org.apache.rocketmq.spring.core.RocketMQTemplate;
+import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
@@ -27,6 +33,10 @@ import java.util.Objects;
 public class LikeUnlikeNoteConsumer implements RocketMQListener<Message> {
     @Resource
     private NoteLikeDOMapper noteLikeDOMapper;
+    @Resource
+    private RocketMQTemplate rocketMQTemplate;
+
+
     private RateLimiter rateLimiter = RateLimiter.create(5000);
     @Override
     public void onMessage(Message message) {
@@ -80,7 +90,22 @@ public class LikeUnlikeNoteConsumer implements RocketMQListener<Message> {
         // 添加或更新笔记点赞记录
         int count = noteLikeDOMapper.insertOrUpdate(noteLikeDO);
 
-        // TODO: 发送计数 MQ
+        if (count == 0) return;
+
+        // 更新数据库成功后，发送计数 MQ
+        org.springframework.messaging.Message<String> message = MessageBuilder.withPayload(bodyJsonStr).build();
+        // 异步发送 MQ 消息
+        rocketMQTemplate.asyncSend(MQConstants.TOPIC_COUNT_NOTE_LIKE, message, new SendCallback() {
+            @Override
+            public void onSuccess(SendResult sendResult) {
+                log.info("==> 【计数: 笔记点赞】MQ 发送成功，SendResult: {}", sendResult);
+            }
+
+            @Override
+            public void onException(Throwable throwable) {
+                log.error("==> 【计数: 笔记点赞】MQ 发送异常: ", throwable);
+            }
+        });
 
     }
 
@@ -89,6 +114,45 @@ public class LikeUnlikeNoteConsumer implements RocketMQListener<Message> {
      * @param bodyJsonStr
      */
     private void handleUnlikeNoteTagMessage(String bodyJsonStr) {
+        // 消息体 JSON 字符串转 DTO
+        LikeUnlikeNoteMqDTO unlikeNoteMqDTO = JsonUtils.parseObject(bodyJsonStr, LikeUnlikeNoteMqDTO.class);
 
+        if (Objects.isNull(unlikeNoteMqDTO)) return;
+        // 用户ID
+        Long userId = unlikeNoteMqDTO.getUserId();
+        // 点赞的笔记ID
+        Long noteId = unlikeNoteMqDTO.getNoteId();
+        // 操作类型
+        Integer type = unlikeNoteMqDTO.getType();
+        // 点赞时间
+        LocalDateTime createTime = unlikeNoteMqDTO.getCreateTime();
+
+        // 取消点赞：记录更新
+        LambdaUpdateWrapper<NoteLikeDO> updateWrapper = new LambdaUpdateWrapper<>();
+        updateWrapper.eq(NoteLikeDO::getUserId, userId)
+                .eq(NoteLikeDO::getNoteId, noteId)
+                .eq(NoteLikeDO::getStatus, 1)
+                .set(NoteLikeDO::getStatus, type)
+                .set(NoteLikeDO::getCreateTime, createTime);
+        int count = noteLikeDOMapper.update(null, updateWrapper);
+
+        if (count == 0) return;
+
+        // 更新数据库成功后，发送计数 MQ
+        org.springframework.messaging.Message<String> message = MessageBuilder.withPayload(bodyJsonStr)
+                .build();
+
+        // 异步发送 MQ 消息
+        rocketMQTemplate.asyncSend(MQConstants.TOPIC_COUNT_NOTE_LIKE, message, new SendCallback() {
+            @Override
+            public void onSuccess(SendResult sendResult) {
+                log.info("==> 【计数: 笔记取消点赞】MQ 发送成功，SendResult: {}", sendResult);
+            }
+
+            @Override
+            public void onException(Throwable throwable) {
+                log.error("==> 【计数: 笔记取消点赞】MQ 发送异常: ", throwable);
+            }
+        });
     }
 }

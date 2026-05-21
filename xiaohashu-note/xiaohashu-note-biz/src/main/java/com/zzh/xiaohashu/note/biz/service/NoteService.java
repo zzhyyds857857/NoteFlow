@@ -62,4 +62,11 @@ public interface NoteService {
      * @return
      */
     Response<Void> likeNote(LikeNoteReqDTO likeNoteReqDTO);
+
+    /**
+     * 取消点赞笔记
+     * @param unlikeNoteReqDTO
+     * @return
+     */
+    Response<Void> unlikeNote(UnlikeNoteReqDTO unlikeNoteReqDTO);
 }

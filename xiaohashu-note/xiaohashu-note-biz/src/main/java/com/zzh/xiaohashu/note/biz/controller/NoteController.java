@@ -62,4 +62,10 @@ public class NoteController {
     public Response<Void> likeNote(@Validated @RequestBody LikeNoteReqDTO likeNoteReqDTO) {
         return noteService.likeNote(likeNoteReqDTO);
     }
+
+    @PostMapping(value = "/unlike")
+    @ApiOperationLog(description = "取消点赞笔记")
+    public Response<Void> unlikeNote(@Validated @RequestBody UnlikeNoteReqDTO unlikeNoteReqDTO) {
+        return noteService.unlikeNote(unlikeNoteReqDTO);
+    }
 }
