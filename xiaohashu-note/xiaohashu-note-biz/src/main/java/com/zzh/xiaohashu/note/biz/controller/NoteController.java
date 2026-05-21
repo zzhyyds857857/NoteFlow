@@ -56,4 +56,10 @@ public class NoteController {
     public Response<?> topNote(@Validated @RequestBody TopNoteReqDTO topNoteReqDTO) {
         return noteService.topNote(topNoteReqDTO);
     }
+
+    @PostMapping(value = "/like")
+    @ApiOperationLog(description = "点赞笔记")
+    public Response<Void> likeNote(@Validated @RequestBody LikeNoteReqDTO likeNoteReqDTO) {
+        return noteService.likeNote(likeNoteReqDTO);
+    }
 }

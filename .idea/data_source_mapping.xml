@@ -5,6 +5,7 @@
     <file url="file://$APPLICATION_CONFIG_DIR$/consoles/db/a0746ad1-a3ef-4b3e-83fd-dc927cd2a65b/console.sql" value="a0746ad1-a3ef-4b3e-83fd-dc927cd2a65b" />
     <file url="file://$PROJECT_DIR$/xiaohashu-count/xiaohashu-count-biz/src/main/resources/mapper/UserCountDOMapper.xml" value="a0746ad1-a3ef-4b3e-83fd-dc927cd2a65b" />
     <file url="file://$PROJECT_DIR$/xiaohashu-distributed-id-generator/xiaohashu-distributed-id-generator-biz/src/main/java/com/zzh/xiaohashu/distributed/id/generator/biz/core/segment/dao/IDAllocMapper.java" value="a0746ad1-a3ef-4b3e-83fd-dc927cd2a65b" />
+    <file url="file://$PROJECT_DIR$/xiaohashu-note/xiaohashu-note-biz/src/main/resources/mapper/NoteLikeDOMapper.xml" value="a0746ad1-a3ef-4b3e-83fd-dc927cd2a65b" />
     <file url="file://$PROJECT_DIR$/xiaohashu-note/xiaohashu-note-biz/src/main/resources/mapper/TopicDOMapper.xml" value="a0746ad1-a3ef-4b3e-83fd-dc927cd2a65b" />
     <file url="file://$PROJECT_DIR$/xiaohashu-user/xiaohashu-user-biz/src/main/resources/mapper/PermissionDOMapper.xml" value="a0746ad1-a3ef-4b3e-83fd-dc927cd2a65b" />
     <file url="file://$PROJECT_DIR$/xiaohashu-user/xiaohashu-user-biz/src/main/resources/mapper/RoleDOMapper.xml" value="a0746ad1-a3ef-4b3e-83fd-dc927cd2a65b" />

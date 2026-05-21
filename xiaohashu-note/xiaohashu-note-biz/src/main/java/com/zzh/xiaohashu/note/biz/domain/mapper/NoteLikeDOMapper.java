@@ -2,6 +2,9 @@ package com.zzh.xiaohashu.note.biz.domain.mapper;
 
 import com.zzh.xiaohashu.note.biz.domain.dataobject.NoteLikeDO;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import org.apache.ibatis.annotations.Param;
+
+import java.util.List;
 
 /**
  * <p>
@@ -12,5 +15,18 @@ import com.baomidou.mybatisplus.core.mapper.BaseMapper;
  * @since 2026-05-18
  */
 public interface NoteLikeDOMapper extends BaseMapper<NoteLikeDO> {
+    /**
+     * 查询用户点赞的笔记列表
+     * @param userId
+     * @param limit
+     * @return
+     */
+    List<NoteLikeDO> selectLikedByUserIdAndLimit(@Param("userId") Long userId, @Param("limit")  int limit);
 
+    /**
+     * 新增笔记点赞记录，若已存在，则更新笔记点赞记录
+     * @param noteLikeDO
+     * @return
+     */
+    int insertOrUpdate(NoteLikeDO noteLikeDO);
 }

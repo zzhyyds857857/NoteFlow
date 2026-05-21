@@ -55,4 +55,11 @@ public interface NoteService {
      * @return
      */
     Response<Void> topNote(TopNoteReqDTO topNoteReqDTO);
+
+    /**
+     * 点赞笔记
+     * @param likeNoteReqDTO
+     * @return
+     */
+    Response<Void> likeNote(LikeNoteReqDTO likeNoteReqDTO);
 }

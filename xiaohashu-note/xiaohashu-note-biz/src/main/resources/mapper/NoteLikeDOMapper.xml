@@ -1,5 +1,18 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.zzh.xiaohashu.note.biz.domain.mapper.NoteLikeDOMapper">
+    <insert id="insertOrUpdate">-- user_id 和 note_id是联合唯一索引 通过索引找到如果不存在插入一条点赞记录 存在（即该用户已经对该笔记有点赞记录）则执行更新操作
+        insert into t_note_like (note_id, user_id, create_time,status)
+        values (#{noteId}, #{userId}, #{createTime},#{status})
+        on duplicate key update
+        create_time = #{createTime}
+        ,status = #{status};
+    </insert>
 
+    <select id="selectLikedByUserIdAndLimit" resultType="com.zzh.xiaohashu.note.biz.domain.dataobject.NoteLikeDO">
+        select note_id, create_time from t_note_like
+        where user_id = #{userId}
+        order by create_time desc
+        limit #{limit}
+    </select>
 </mapper>
