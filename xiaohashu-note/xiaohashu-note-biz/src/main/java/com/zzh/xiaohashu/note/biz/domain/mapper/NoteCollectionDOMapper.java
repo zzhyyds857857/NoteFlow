@@ -12,5 +12,10 @@ import com.baomidou.mybatisplus.core.mapper.BaseMapper;
  * @since 2026-05-18
  */
 public interface NoteCollectionDOMapper extends BaseMapper<NoteCollectionDO> {
-
+    /**
+     * 新增笔记收藏记录，若已存在，则更新笔记收藏记录
+     * @param noteCollectionDO
+     * @return
+     */
+    int insertOrUpdate(NoteCollectionDO noteCollectionDO);
 }

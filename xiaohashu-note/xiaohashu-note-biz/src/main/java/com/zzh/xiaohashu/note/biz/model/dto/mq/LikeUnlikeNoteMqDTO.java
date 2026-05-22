@@ -1,4 +1,4 @@
-package com.zzh.xiaohashu.note.biz.model.dto;
+package com.zzh.xiaohashu.note.biz.model.dto.mq;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -27,4 +27,9 @@ public class LikeUnlikeNoteMqDTO {
     private Integer type;
 
     private LocalDateTime createTime;
+
+    /**
+     * 笔记发布者 ID
+     */
+    private Long noteCreatorId;
 }

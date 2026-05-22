@@ -1,11 +1,13 @@
 package com.zzh.xiaohashu.count.biz.consumer;
 
 import com.github.phantomthief.collection.BufferTrigger;
+import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.zzh.framework.common.util.JsonUtils;
 import com.zzh.xiaohashu.count.biz.constant.MQConstants;
 import com.zzh.xiaohashu.count.biz.constant.RedisKeyConstants;
 import com.zzh.xiaohashu.count.biz.enums.LikeUnlikeNoteTypeEnum;
+import com.zzh.xiaohashu.count.biz.model.dto.AggregationCountLikeUnlikeNoteMqDTO;
 import com.zzh.xiaohashu.count.biz.model.dto.CountLikeUnlikeNoteMqDTO;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
@@ -14,18 +16,20 @@ import org.apache.rocketmq.client.producer.SendResult;
 import org.apache.rocketmq.spring.annotation.RocketMQMessageListener;
 import org.apache.rocketmq.spring.core.RocketMQListener;
 import org.apache.rocketmq.spring.core.RocketMQTemplate;
+import org.checkerframework.checker.nullness.qual.Nullable;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
-import static com.alibaba.druid.sql.ast.expr.SQLBinaryOperator.Like;
+
 
 @Component
 @RocketMQMessageListener(consumerGroup = "xiaohashu_group_" + MQConstants.TOPIC_COUNT_NOTE_LIKE, // Group 组
@@ -56,21 +60,29 @@ public class CountNoteLikeConsumer implements RocketMQListener<String> {
         log.info("==> 【笔记点赞数】聚合消息, {}", JsonUtils.toJsonString(bodys));
 
         // List<String> 转 List<CountLikeUnlikeNoteMqDTO>
-        List<CountLikeUnlikeNoteMqDTO> countLikeUnlikeNoteMqDTOS = bodys.stream().map(body -> JsonUtils.parseObject(body, CountLikeUnlikeNoteMqDTO.class)).toList();
+        List<CountLikeUnlikeNoteMqDTO> countLikeUnlikeNoteMqDTOS = bodys.stream()
+                .map(body -> JsonUtils.parseObject(body, CountLikeUnlikeNoteMqDTO.class)).toList();
 
         // 按笔记 ID 进行分组
         Map<Long, List<CountLikeUnlikeNoteMqDTO>> groupMap = countLikeUnlikeNoteMqDTOS.stream().collect(Collectors.groupingBy(CountLikeUnlikeNoteMqDTO::getNoteId));
 
         // 按组汇总数据，统计出最终的计数
-        // key 为笔记 ID, value 为最终操作的计数
-        Map<Long, Integer> countMap = Maps.newHashMap();
+        // 最终操作的计数对象
+        List<AggregationCountLikeUnlikeNoteMqDTO> countList = Lists.newArrayList();
+
 
         for (Map.Entry<Long, List<CountLikeUnlikeNoteMqDTO>> entry : groupMap.entrySet()) {
+            // 笔记 ID
+            Long noteId = entry.getKey();
+            // 笔记发布者 ID
+            Long creatorId = null;
             List<CountLikeUnlikeNoteMqDTO> list = entry.getValue();
 
             // 最终的计数值，默认为 0
             int finalCount = 0;
             for (CountLikeUnlikeNoteMqDTO countLikeUnlikeNoteMqDTO : list) {
+                // 设置笔记发布者用户 ID
+                creatorId = countLikeUnlikeNoteMqDTO.getNoteCreatorId();
                 // 获取操作类型
                 Integer type = countLikeUnlikeNoteMqDTO.getType();
                 // 根据操作类型，获取对应枚举
@@ -84,28 +96,46 @@ public class CountNoteLikeConsumer implements RocketMQListener<String> {
                     case UNLIKE -> finalCount -= 1; // 如果为取消点赞操作，点赞数 -1
                 }
             }
-            // 将分组后统计出的最终计数，存入 countMap 中
-            countMap.put(entry.getKey(), finalCount);
+            // 将分组后统计出的最终计数，存入 countList 中
+            countList.add(AggregationCountLikeUnlikeNoteMqDTO.builder()
+                    .noteId(noteId)
+                    .creatorId(creatorId)
+                    .count(finalCount)
+                    .build());
         }
-        log.info("## 【笔记点赞数】聚合后的计数数据: {}", JsonUtils.toJsonString(countMap));
+        log.info("## 【笔记点赞数】聚合后的计数数据: {}", JsonUtils.toJsonString(countList));
         
-        countMap.forEach((k, v)->{
-            // Redis Key
-            String redisKey = RedisKeyConstants.buildCountNoteKey(k);
+        countList.forEach(item->{
+            // 笔记发布者 ID
+            Long creatorId = item.getCreatorId();
+            // 笔记 ID
+            Long noteId = item.getNoteId();
+            // 聚合后的计数
+            Integer count = item.getCount();
 
+            // 笔记维度计数 Redis Key
+            String countNoteRedisKey = RedisKeyConstants.buildCountNoteKey(noteId);
             // 判断 Redis 中 Hash 是否存在
-            boolean isExisted = redisTemplate.hasKey(redisKey);
+            Boolean isCountNoteExisted = redisTemplate.hasKey(countNoteRedisKey);
 
             // 若存在才会更新
             // (因为缓存设有过期时间，考虑到过期后，缓存会被删除，这里需要判断一下，存在才会去更新，而初始化工作放在查询计数来做)
-            if (isExisted) {
+            if (isCountNoteExisted) {
                 // 对目标用户 Hash 中的点赞数字段进行计数操作
-                redisTemplate.opsForHash().increment(redisKey, RedisKeyConstants.FIELD_LIKE_TOTAL, v);
+                redisTemplate.opsForHash().increment(countNoteRedisKey, RedisKeyConstants.FIELD_LIKE_TOTAL, count);
+            }
+
+            // 更新 Redis 用户维度获得点赞数
+            String countUserRedisKey = RedisKeyConstants.buildCountUserKey(creatorId);
+            boolean isCountUserExisted = redisTemplate.hasKey(countUserRedisKey);
+
+            if (isCountUserExisted) {
+                redisTemplate.opsForHash().increment(countUserRedisKey, RedisKeyConstants.FIELD_LIKE_TOTAL, count);
             }
         });
 
         // 发送 MQ, 笔记点赞数据落库
-        Message<String> message = MessageBuilder.withPayload(JsonUtils.toJsonString(countMap))
+        Message<String> message = MessageBuilder.withPayload(JsonUtils.toJsonString(countList))
                 .build();
 
         // 异步发送 MQ 消息

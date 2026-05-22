@@ -1,13 +1,12 @@
 package com.zzh.xiaohashu.note.biz.consumer;
 
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
-import com.baomidou.mybatisplus.extension.conditions.update.LambdaUpdateChainWrapper;
 import com.google.common.util.concurrent.RateLimiter;
 import com.zzh.framework.common.util.JsonUtils;
 import com.zzh.xiaohashu.note.biz.constant.MQConstants;
 import com.zzh.xiaohashu.note.biz.domain.dataobject.NoteLikeDO;
 import com.zzh.xiaohashu.note.biz.domain.mapper.NoteLikeDOMapper;
-import com.zzh.xiaohashu.note.biz.model.dto.LikeUnlikeNoteMqDTO;
+import com.zzh.xiaohashu.note.biz.model.dto.mq.LikeUnlikeNoteMqDTO;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.rocketmq.client.producer.SendCallback;
@@ -30,7 +29,7 @@ import java.util.Objects;
         consumeMode = ConsumeMode.ORDERLY // 设置为顺序消费模式
 )
 @Slf4j
-public class LikeUnlikeNoteConsumer implements RocketMQListener<Message> {
+public class LikeUnlikeNoteConsumer implements RocketMQListener<Message> {//期望接收的消息体反序列化后的类型 如果依赖消息 Tag 过滤则填Message 否则填String
     @Resource
     private NoteLikeDOMapper noteLikeDOMapper;
     @Resource

@@ -68,4 +68,16 @@ public class NoteController {
     public Response<Void> unlikeNote(@Validated @RequestBody UnlikeNoteReqDTO unlikeNoteReqDTO) {
         return noteService.unlikeNote(unlikeNoteReqDTO);
     }
+
+    @PostMapping(value = "/collect")
+    @ApiOperationLog(description = "收藏笔记")
+    public Response<Void> collectNote(@Validated @RequestBody CollectNoteReqDTO collectNoteReqDTO) {
+        return noteService.collectNote(collectNoteReqDTO);
+    }
+
+    @PostMapping(value = "/uncollect")
+    @ApiOperationLog(description = "取消收藏笔记")
+    public Response<?> unCollectNote(@Validated @RequestBody UnCollectNoteReqDTO unCollectNoteReqDTO) {
+        return noteService.unCollectNote(unCollectNoteReqDTO);
+    }
 }

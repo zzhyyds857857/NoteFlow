@@ -69,4 +69,18 @@ public interface NoteService {
      * @return
      */
     Response<Void> unlikeNote(UnlikeNoteReqDTO unlikeNoteReqDTO);
+
+    /**
+     * 收藏笔记
+     * @param collectNoteReqDTO
+     * @return
+     */
+    Response<Void> collectNote(CollectNoteReqDTO collectNoteReqDTO);
+
+    /**
+     * 取消收藏笔记
+     * @param unCollectNoteReqDTO
+     * @return
+     */
+    Response<Void> unCollectNote(UnCollectNoteReqDTO unCollectNoteReqDTO);
 }
