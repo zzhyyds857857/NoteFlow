@@ -4,7 +4,7 @@ import com.zzh.framework.common.util.JsonUtils;
 import com.zzh.xiaohashu.data.align.constant.MQConstants;
 import com.zzh.xiaohashu.data.align.constant.RedisKeyConstants;
 import com.zzh.xiaohashu.data.align.constant.TableConstants;
-import com.zzh.xiaohashu.data.align.domain.mapper.InsertRecordMapper;
+import com.zzh.xiaohashu.data.align.domain.mapper.InsertMapper;
 import com.zzh.xiaohashu.data.align.model.dto.FollowUnfollowMqDTO;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
@@ -38,7 +38,7 @@ public class TodayUserFollowIncrementData2DBConsumer implements RocketMQListener
     @Resource
     private RedisTemplate<String, Object> redisTemplate;
     @Resource
-    private InsertRecordMapper insertRecordMapper;
+    private InsertMapper insertRecordMapper;
 
     /**
      * 表总分片数
