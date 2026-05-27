@@ -1,0 +1,18 @@
+package com.zzh.xiaohashu.kv.biz.service;
+
+import com.zzh.framework.common.response.Response;
+import com.zzh.xiaohashu.kv.dto.req.BatchAddCommentContentReqDTO;
+
+/**
+ * @author zzh
+ * @description: 评论内容存储业务
+ * @date 2026/5/27 16:05
+ */
+public interface CommentContentService {
+    /**
+     * 批量添加评论内容
+     * @param batchAddCommentContentReqDTO
+     * @return
+     */
+    Response<?> batchAddCommentContent(BatchAddCommentContentReqDTO batchAddCommentContentReqDTO);
+}
