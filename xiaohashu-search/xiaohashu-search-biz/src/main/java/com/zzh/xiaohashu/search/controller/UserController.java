@@ -2,6 +2,8 @@ package com.zzh.xiaohashu.search.controller;
 
 import com.zzh.framework.biz.operationlog.aspect.ApiOperationLog;
 import com.zzh.framework.common.response.PageResponse;
+import com.zzh.framework.common.response.Response;
+import com.zzh.xiaohashu.search.dto.RebuildUserDocumentReqDTO;
 import com.zzh.xiaohashu.search.model.dto.SearchUserReqDTO;
 import com.zzh.xiaohashu.search.model.vo.SearchUserRspVO;
 import com.zzh.xiaohashu.search.service.UserService;
@@ -27,5 +29,11 @@ public class UserController {
         return userService.searchUser(searchUserReqDTO);
     }
 
+    // ===================================== 对其他服务提供的接口 =====================================
+    @PostMapping("/user/document/rebuild")
+    @ApiOperationLog(description = "用户文档重建")
+    public Response<Long> rebuildDocument(@Validated @RequestBody RebuildUserDocumentReqDTO rebuildUserDocumentReqDTO) {
+        return userService.rebuildDocument(rebuildUserDocumentReqDTO);
+    }
 
 }

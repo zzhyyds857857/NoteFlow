@@ -8,6 +8,7 @@ import com.zzh.xiaohashu.data.align.constant.TableConstants;
 import com.zzh.xiaohashu.data.align.domain.mapper.DeleteMapper;
 import com.zzh.xiaohashu.data.align.domain.mapper.SelectMapper;
 import com.zzh.xiaohashu.data.align.domain.mapper.UpdateMapper;
+import com.zzh.xiaohashu.data.align.rpc.SearchRpcService;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.RedisTemplate;
@@ -31,6 +32,9 @@ public class NoteLikeCountShardingXxlJob {
     private DeleteMapper deleteMapper;
     @Resource
     private RedisTemplate<String, Object> redisTemplate;
+    @Resource
+    private SearchRpcService searchRpcService;
+
     /**
      * 分片广播任务
      */
@@ -84,6 +88,9 @@ public class NoteLikeCountShardingXxlJob {
                     }
                 }
 
+
+                // 远程 RPC, 调用搜索服务，重新构建文档
+                searchRpcService.rebuildNoteDocument(noteId);
             });
 
             // 4. 批量物理删除这一批次记录

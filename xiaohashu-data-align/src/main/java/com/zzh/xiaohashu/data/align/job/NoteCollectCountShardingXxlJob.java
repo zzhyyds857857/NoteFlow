@@ -8,6 +8,7 @@ import com.zzh.xiaohashu.data.align.constant.TableConstants;
 import com.zzh.xiaohashu.data.align.domain.mapper.DeleteMapper;
 import com.zzh.xiaohashu.data.align.domain.mapper.SelectMapper;
 import com.zzh.xiaohashu.data.align.domain.mapper.UpdateMapper;
+import com.zzh.xiaohashu.data.align.rpc.SearchRpcService;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.RedisTemplate;
@@ -31,6 +32,9 @@ public class NoteCollectCountShardingXxlJob {
     private DeleteMapper deleteMapper;
     @Resource
     private RedisTemplate<String, Object> redisTemplate;
+    @Resource
+    private SearchRpcService searchRpcService;
+
     @XxlJob("noteCollectCountShardingJobHandler")
     public void noteCollectCountShardingJobHandler() throws Exception {
         // 获取分片参数
@@ -81,6 +85,8 @@ public class NoteCollectCountShardingXxlJob {
                         redisTemplate.opsForHash().put(redisKey, RedisKeyConstants.FIELD_COLLECT_TOTAL, collectTotal);
                     }
                 }
+
+                searchRpcService.rebuildNoteDocument(noteId);
             });
 
             // 4. 批量物理删除这一批次记录

@@ -2,6 +2,8 @@ package com.zzh.xiaohashu.search.controller;
 
 import com.zzh.framework.biz.operationlog.aspect.ApiOperationLog;
 import com.zzh.framework.common.response.PageResponse;
+import com.zzh.framework.common.response.Response;
+import com.zzh.xiaohashu.search.dto.RebuildNoteDocumentReqDTO;
 import com.zzh.xiaohashu.search.model.dto.SearchNoteReqDTO;
 import com.zzh.xiaohashu.search.model.vo.SearchNoteRspVO;
 import com.zzh.xiaohashu.search.service.NoteService;
@@ -32,5 +34,11 @@ public class NoteController {
         return noteService.searchNote(searchNoteReqDTO);
     }
 
+    // ===================================== 对其他服务提供的接口 =====================================
+    @PostMapping("/note/document/rebuild")
+    @ApiOperationLog(description = "用户文档重建")
+    public Response<Long> rebuildDocument(@Validated @RequestBody RebuildNoteDocumentReqDTO rebuildNoteDocumentReqDTO) {
+        return noteService.rebuildDocument(rebuildNoteDocumentReqDTO);
+    }
 
 }

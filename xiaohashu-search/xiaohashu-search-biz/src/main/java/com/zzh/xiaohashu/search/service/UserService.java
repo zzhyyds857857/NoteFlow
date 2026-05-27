@@ -1,6 +1,8 @@
 package com.zzh.xiaohashu.search.service;
 
 import com.zzh.framework.common.response.PageResponse;
+import com.zzh.framework.common.response.Response;
+import com.zzh.xiaohashu.search.dto.RebuildUserDocumentReqDTO;
 import com.zzh.xiaohashu.search.model.dto.SearchUserReqDTO;
 import com.zzh.xiaohashu.search.model.vo.SearchUserRspVO;
 
@@ -17,4 +19,11 @@ public interface UserService {
      * @return
      */
     PageResponse<SearchUserRspVO> searchUser(SearchUserReqDTO searchUserReqDTO);
+
+    /**
+     * 重建用户文档
+     * @param rebuildUserDocumentReqDTO
+     * @return
+     */
+    Response<Long> rebuildDocument(RebuildUserDocumentReqDTO rebuildUserDocumentReqDTO);
 }

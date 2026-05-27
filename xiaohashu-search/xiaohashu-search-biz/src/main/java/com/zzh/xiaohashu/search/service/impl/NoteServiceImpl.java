@@ -4,8 +4,11 @@ import cn.hutool.core.collection.CollUtil;
 import com.google.common.collect.Lists;
 import com.zzh.framework.common.constant.DateConstants;
 import com.zzh.framework.common.response.PageResponse;
+import com.zzh.framework.common.response.Response;
 import com.zzh.framework.common.util.DateUtils;
 import com.zzh.framework.common.util.NumberUtils;
+import com.zzh.xiaohashu.search.dto.RebuildNoteDocumentReqDTO;
+import com.zzh.xiaohashu.search.domain.mapper.SelectMapper;
 import com.zzh.xiaohashu.search.enums.NotePublishTimeRangeEnum;
 import com.zzh.xiaohashu.search.enums.NoteSortTypeEnum;
 import com.zzh.xiaohashu.search.index.NoteIndex;
@@ -15,8 +18,7 @@ import com.zzh.xiaohashu.search.service.NoteService;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.lucene.queryparser.xml.builders.BooleanQueryBuilder;
-import org.apache.lucene.search.TotalHits;
+import org.elasticsearch.action.index.IndexRequest;
 import org.elasticsearch.action.search.SearchRequest;
 import org.elasticsearch.action.search.SearchResponse;
 import org.elasticsearch.client.RequestOptions;
@@ -25,7 +27,6 @@ import org.elasticsearch.common.lucene.search.function.CombineFunction;
 import org.elasticsearch.common.lucene.search.function.FieldValueFactorFunction;
 import org.elasticsearch.common.lucene.search.function.FunctionScoreQuery;
 import org.elasticsearch.index.query.BoolQueryBuilder;
-import org.elasticsearch.index.query.QueryBuilder;
 import org.elasticsearch.index.query.QueryBuilders;
 import org.elasticsearch.index.query.functionscore.FieldValueFactorFunctionBuilder;
 import org.elasticsearch.index.query.functionscore.FunctionScoreQueryBuilder;
@@ -48,6 +49,8 @@ import java.util.Objects;
 public class NoteServiceImpl implements NoteService {
     @Resource
     private RestHighLevelClient restHighLevelClient;
+    @Resource
+    private SelectMapper selectMapper;
 
     /**
      * 搜索笔记
@@ -295,4 +298,30 @@ public class NoteServiceImpl implements NoteService {
 
         return PageResponse.success(searchNoteRspVOS, pageNo, total);
     }
+
+    @Override
+    public Response<Long> rebuildDocument(RebuildNoteDocumentReqDTO rebuildNoteDocumentReqDTO) {
+        Long noteId = rebuildNoteDocumentReqDTO.getId();
+
+        // 从数据库查询 Elasticsearch 索引数据
+        List<Map<String, Object>> result = selectMapper.selectEsNoteIndexData(noteId, null);
+
+        // 遍历查询结果，将每条记录同步到 Elasticsearch
+        for (Map<String, Object> recordMap : result) {
+            // 创建索引请求对象，指定索引名称
+            IndexRequest indexRequest = new IndexRequest(NoteIndex.NAME);
+            // 设置文档的 ID，使用记录中的主键 “id” 字段值
+            indexRequest.id((String.valueOf(recordMap.get(NoteIndex.FIELD_NOTE_ID))));
+            // 设置文档的内容，使用查询结果的记录数据
+            indexRequest.source(recordMap);
+            // 将数据写入 Elasticsearch 索引
+            try {
+                restHighLevelClient.index(indexRequest, RequestOptions.DEFAULT);
+            } catch (IOException e) {
+                log.error("==> 重建笔记文档失败: ", e);
+            }
+        }
+        return Response.success();
+    }
+
 }

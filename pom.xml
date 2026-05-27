@@ -101,6 +101,8 @@
     <xxl-job.version>2.4.2</xxl-job.version>
 
     <elasticsearch.version>7.17.25</elasticsearch.version>
+
+    <canal.version>1.1.7</canal.version>
   </properties>
 
   <!-- 统一依赖管理 -->
@@ -293,6 +295,13 @@
         <version>${revision}</version>
       </dependency>
 
+      <dependency>
+        <groupId>com.zzh</groupId>
+        <artifactId>xiaohashu-search-api</artifactId>
+        <version>${revision}</version>
+      </dependency>
+
+
       <!-- Caffeine 本地缓存 -->
       <dependency>
         <groupId>com.github.ben-manes.caffeine</groupId>
@@ -343,6 +352,23 @@
         <groupId>org.elasticsearch</groupId>
         <artifactId>elasticsearch</artifactId>
         <version>${elasticsearch.version}</version>
+      </dependency>
+
+      <!-- Canal -->
+      <dependency>
+        <groupId>com.alibaba.otter</groupId>
+        <artifactId>canal.client</artifactId>
+        <version>${canal.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.alibaba.otter</groupId>
+        <artifactId>canal.common</artifactId>
+        <version>${canal.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.alibaba.otter</groupId>
+        <artifactId>canal.protocol</artifactId>
+        <version>${canal.version}</version>
       </dependency>
 
     </dependencies>

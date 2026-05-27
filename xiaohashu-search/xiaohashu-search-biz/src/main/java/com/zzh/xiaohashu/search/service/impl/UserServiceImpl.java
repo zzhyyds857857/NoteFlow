@@ -4,13 +4,17 @@ package com.zzh.xiaohashu.search.service.impl;
 import cn.hutool.core.collection.CollUtil;
 import com.google.common.collect.Lists;
 import com.zzh.framework.common.response.PageResponse;
+import com.zzh.framework.common.response.Response;
 import com.zzh.framework.common.util.NumberUtils;
+import com.zzh.xiaohashu.search.dto.RebuildUserDocumentReqDTO;
+import com.zzh.xiaohashu.search.domain.mapper.SelectMapper;
 import com.zzh.xiaohashu.search.index.UserIndex;
 import com.zzh.xiaohashu.search.model.dto.SearchUserReqDTO;
 import com.zzh.xiaohashu.search.model.vo.SearchUserRspVO;
 import com.zzh.xiaohashu.search.service.UserService;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
+import org.elasticsearch.action.index.IndexRequest;
 import org.elasticsearch.action.search.SearchRequest;
 import org.elasticsearch.action.search.SearchResponse;
 import org.elasticsearch.client.RequestOptions;
@@ -25,6 +29,7 @@ import org.elasticsearch.search.sort.SortBuilder;
 import org.elasticsearch.search.sort.SortOrder;
 import org.springframework.stereotype.Service;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 
@@ -38,6 +43,8 @@ import java.util.Map;
 public class UserServiceImpl implements UserService {
     @Resource
     private RestHighLevelClient restHighLevelClient;
+    @Resource
+    private SelectMapper selectMapper;
 
     @Override
     public PageResponse<SearchUserRspVO> searchUser(SearchUserReqDTO searchUserReqDTO) {
@@ -136,5 +143,35 @@ public class UserServiceImpl implements UserService {
             log.error("==> 查询 Elasticserach 异常: ", e);
         }
         return PageResponse.success(searchUserRspVOS, pageNo, total);
+    }
+
+    /**
+     * 重建用户文档
+     * @param rebuildUserDocumentReqDTO
+     * @return
+     */
+    @Override
+    public Response<Long> rebuildDocument(RebuildUserDocumentReqDTO rebuildUserDocumentReqDTO) {
+        Long userId = rebuildUserDocumentReqDTO.getId();
+
+        // 从数据库查询 Elasticsearch 索引数据
+        List<Map<String, Object>> result = selectMapper.selectEsUserIndexData(userId);
+
+        // 遍历查询结果，将每条记录同步到 Elasticsearch
+        for (Map<String, Object> recordMap : result) {
+            // 创建索引请求对象，指定索引名称
+            IndexRequest indexRequest = new IndexRequest(UserIndex.NAME);
+            // 设置文档的 ID，使用记录中的主键 “id” 字段值
+            indexRequest.id((String.valueOf(recordMap.get(UserIndex.FIELD_USER_ID))));
+            // 设置文档的内容，使用查询结果的记录数据
+            indexRequest.source(recordMap);
+            // 将数据写入 Elasticsearch 索引
+            try {
+                restHighLevelClient.index(indexRequest, RequestOptions.DEFAULT);
+            } catch (IOException e) {
+                log.error("==> 重建用户文档异常: ", e);
+            }
+        }
+        return Response.success();
     }
 }
