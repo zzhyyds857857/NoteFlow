@@ -97,4 +97,9 @@ public class CommentDO implements Serializable {
      * 更新时间
      */
     private LocalDateTime updateTime;
+
+    /**
+     * 二级评论总数（只有一级评论才需要统计）
+     */
+    private Long childCommentTotal;
 }

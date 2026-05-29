@@ -91,4 +91,9 @@ public class CommentBO {
      * 更新时间
      */
     private LocalDateTime updateTime;
+
+    /**
+     * 子评论数
+     */
+    private Long childCommentTotal;
 }

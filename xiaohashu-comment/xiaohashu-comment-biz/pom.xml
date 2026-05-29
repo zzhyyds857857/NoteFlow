@@ -164,6 +164,13 @@
             <artifactId>xiaohashu-distributed-id-generator-api</artifactId>
         </dependency>
 
+        <!-- 快手 Buffer Trigger -->
+        <dependency>
+            <groupId>com.github.phantomthief</groupId>
+            <artifactId>buffer-trigger</artifactId>
+        </dependency>
+
+
     </dependencies>
 
     <build>

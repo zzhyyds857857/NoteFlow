@@ -8,6 +8,7 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * @Description: JSON 工具类
@@ -94,6 +95,29 @@ public class JsonUtils {
 
         // 将 JSON 字符串转换为 Map
         return OBJECT_MAPPER.readValue(jsonStr, OBJECT_MAPPER.getTypeFactory().constructMapType(Map.class, keyClass, valueClass));
+    }
+
+    /**
+     * 将 JSON 字符串解析为指定类型的 Set 对象
+     *
+     * @param jsonStr
+     * @param clazz
+     * @return
+     * @param <T>
+     * @throws Exception
+     */
+    public static <T> Set<T> parseSet(String jsonStr, Class<T> clazz) throws Exception {
+        // 使用 TypeReference 指定 Set<T> 的泛型类型
+        // 把 JSON 字符串 反序列化为 Java 对象
+        return OBJECT_MAPPER.readValue(jsonStr, new TypeReference<>() {//解决 Java 泛型擦除，让 Jackson 知道要转成什么泛型类型
+
+            @Override
+            public CollectionType getType() {//动态构建「Set<具体类型>」
+                return OBJECT_MAPPER.getTypeFactory()
+                        //类型工厂：构建集合类型 = Set.class + 元素类型 clazz
+                        .constructCollectionType(Set.class, clazz);
+            }
+        });
     }
 
     /**

@@ -14,10 +14,22 @@
             , #{comment.replyCommentId}, #{comment.replyUserId}, #{comment.isTop}, #{comment.createTime}, #{comment.updateTime})
         </foreach>
     </insert>
+    <update id="batchUpdateHeatByCommentIds">
+        update t_comment
+        set heat = case id
+        <foreach collection="commentHeatBOS" item="bo" separator="">
+            when #{bo.id} then #{bo.heat}
+        </foreach>
+        else heat end
+        where id in
+        <foreach collection="commentIds" item="commentId" separator="," open="(" close=")" >
+            #{commentId}
+        </foreach>
+    </update>
 
     <select id="selectByCommentIds" resultType="com.zzh.xiaohashu.comment.biz.dataobject.CommentDO">
         select
-        id, level, parent_id, user_id
+        id, level, parent_id, user_id,child_comment_total,like_total
         from t_comment
         where id in
         <foreach collection="commentIds" open="(" separator="," close=")" item="commentId">
