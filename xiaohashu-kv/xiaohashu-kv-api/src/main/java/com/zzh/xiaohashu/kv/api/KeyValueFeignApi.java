@@ -3,6 +3,7 @@ package com.zzh.xiaohashu.kv.api;
 import com.zzh.framework.common.response.Response;
 import com.zzh.xiaohashu.kv.constant.ApiConstants;
 import com.zzh.xiaohashu.kv.dto.req.AddNoteContentReqDTO;
+import com.zzh.xiaohashu.kv.dto.req.BatchAddCommentContentReqDTO;
 import com.zzh.xiaohashu.kv.dto.req.DeleteNoteContentReqDTO;
 import com.zzh.xiaohashu.kv.dto.req.FindNoteContentReqDTO;
 import com.zzh.xiaohashu.kv.dto.rsp.FindNoteContentRspVO;
@@ -27,4 +28,7 @@ public interface KeyValueFeignApi {
 
     @PostMapping(value = PREFIX + "/note/content/delete")
     Response<?> deleteNoteContent(@RequestBody DeleteNoteContentReqDTO deleteNoteContentReqDTO);
+
+    @PostMapping(value = PREFIX + "/comment/content/batchAdd")
+    Response<?> batchAddCommentContent(@RequestBody BatchAddCommentContentReqDTO batchAddCommentContentReqDTO);
 }

@@ -8,6 +8,15 @@
         create_time = #{createTime}
         ,status = #{status};
     </insert>
+    <insert id="batchInsertOrUpdate">
+        insert into t_note_like (note_id, user_id, create_time,status)
+        values
+        <foreach collection="noteLikeDOS" item="item" separator=",">
+            (#{item.noteId}, #{item.userId}, #{item.createTime},#{item.status})
+        </foreach>
+        on duplicate key update
+        status = values(status)
+    </insert>
 
     <select id="selectLikedByUserIdAndLimit" resultType="com.zzh.xiaohashu.note.biz.domain.dataobject.NoteLikeDO">
         select note_id, create_time from t_note_like

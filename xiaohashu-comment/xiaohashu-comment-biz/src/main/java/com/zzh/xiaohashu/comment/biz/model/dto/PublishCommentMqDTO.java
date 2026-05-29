@@ -7,12 +7,21 @@ import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
 
+/**
+ * 发布评论 MQ DTO
+ *
+ * @author zzh
+ * @date 2023/03/09
+ */
 @Data
 @AllArgsConstructor
 @NoArgsConstructor
 @Builder
 public class PublishCommentMqDTO {
 
+    /**
+     * 所属笔记 ID
+     */
     private Long noteId;
 
     /**
@@ -26,7 +35,7 @@ public class PublishCommentMqDTO {
     private String imageUrl;
 
     /**
-     * 回复的哪个评论（评论 ID）
+     * 回复的哪个评论（被评论 ID）
      */
     private Long replyCommentId;
 
@@ -39,5 +48,10 @@ public class PublishCommentMqDTO {
      * 发布者 ID
      */
     private Long creatorId;
+
+    /**
+     * 评论 ID
+     */
+    private Long commentId;
 
 }

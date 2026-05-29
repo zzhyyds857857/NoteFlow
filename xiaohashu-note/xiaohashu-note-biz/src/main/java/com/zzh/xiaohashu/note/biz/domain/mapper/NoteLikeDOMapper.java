@@ -29,4 +29,11 @@ public interface NoteLikeDOMapper extends BaseMapper<NoteLikeDO> {
      * @return
      */
     int insertOrUpdate(NoteLikeDO noteLikeDO);
+
+    /**
+     * 批量插入或更新
+     * @param noteLikeDOS
+     * @return
+     */
+    int batchInsertOrUpdate(@Param("noteLikeDOS") List<NoteLikeDO> noteLikeDOS);
 }

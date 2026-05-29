@@ -8,6 +8,7 @@ import com.zzh.xiaohashu.comment.biz.constant.MQConstants;
 import com.zzh.xiaohashu.comment.biz.model.dto.PublishCommentMqDTO;
 import com.zzh.xiaohashu.comment.biz.model.dto.PublishCommentReqDTO;
 import com.zzh.xiaohashu.comment.biz.retry.SendMqRetryHelper;
+import com.zzh.xiaohashu.comment.biz.rpc.DistributedIdGeneratorRpcService;
 import com.zzh.xiaohashu.comment.biz.service.CommentService;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
@@ -28,6 +29,8 @@ public class CommentServiceImpl implements CommentService {
     private RocketMQTemplate rocketMQTemplate;
     @Resource
     private SendMqRetryHelper sendMqRetryHelper;
+    @Resource
+    private DistributedIdGeneratorRpcService distributedIdGeneratorRpcService;
 
     /**
      * 发布评论
@@ -49,6 +52,9 @@ public class CommentServiceImpl implements CommentService {
         // 发布者 ID
         Long creatorId = LoginUserContextHolder.getUserId();
 
+        // RPC: 调用分布式 ID 生成服务，生成评论 ID
+        String commentId = distributedIdGeneratorRpcService.generateCommentId();
+
         // 发送 MQ
         // 构建消息体 DTO
         PublishCommentMqDTO publishCommentMqDTO = PublishCommentMqDTO.builder()
@@ -58,6 +64,7 @@ public class CommentServiceImpl implements CommentService {
                 .replyCommentId(publishCommentReqDTO.getReplyCommentId())
                 .createTime(LocalDateTime.now())
                 .creatorId(creatorId)
+                .commentId(Long.valueOf(commentId))
                 .build();
 
         // 异步发送 MQ (包含重试机制)

@@ -7,11 +7,20 @@ import com.zzh.xiaohashu.kv.biz.service.CommentContentService;
 import com.zzh.xiaohashu.kv.dto.req.BatchAddCommentContentReqDTO;
 import com.zzh.xiaohashu.kv.dto.req.CommentContentReqDTO;
 import jakarta.annotation.Resource;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.cassandra.core.CassandraTemplate;
+import org.springframework.stereotype.Service;
 
 import java.util.List;
 import java.util.UUID;
 
+/**
+ * @author zzh
+ * @description: 评论内容存储业务
+ * @date 2026/5/27 16:05
+ */
+@Service
+@Slf4j
 public class CommentContentServiceImpl implements CommentContentService {
     @Resource
     private CassandraTemplate cassandraTemplate;

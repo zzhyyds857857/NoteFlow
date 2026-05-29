@@ -2,6 +2,10 @@ package com.zzh.xiaohashu.comment.biz.domain.mapper;
 
 import com.zzh.xiaohashu.comment.biz.dataobject.CommentDO;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.zzh.xiaohashu.comment.biz.model.bo.CommentBO;
+import org.apache.ibatis.annotations.Param;
+
+import java.util.List;
 
 /**
  * <p>
@@ -12,5 +16,17 @@ import com.baomidou.mybatisplus.core.mapper.BaseMapper;
  * @since 2026-05-27
  */
 public interface CommentDOMapper extends BaseMapper<CommentDO> {
+    /**
+     * 根据评论 ID 批量查询
+     * @param commentIds
+     * @return
+     */
+    List<CommentDO> selectByCommentIds(@Param("commentIds") List<Long> commentIds);
 
+    /**
+     * 批量插入评论
+     * @param comments
+     * @return
+     */
+    int batchInsert(@Param("comments") List<CommentBO> comments);
 }

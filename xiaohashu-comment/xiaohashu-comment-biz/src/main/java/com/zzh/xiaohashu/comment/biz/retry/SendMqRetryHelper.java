@@ -1,7 +1,5 @@
 package com.zzh.xiaohashu.comment.biz.retry;
 
-import com.zzh.framework.common.util.JsonUtils;
-import com.zzh.xiaohashu.comment.biz.model.dto.PublishCommentMqDTO;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.rocketmq.client.producer.SendCallback;
@@ -10,15 +8,15 @@ import org.apache.rocketmq.spring.core.RocketMQTemplate;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.retry.RetryCallback;
-import org.springframework.retry.annotation.Backoff;
-import org.springframework.retry.annotation.Recover;
-import org.springframework.retry.annotation.Retryable;
 import org.springframework.retry.support.RetryTemplate;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
 
+/**
+ * 发送 MQ 重试帮助类
+ */
 @Component
 @Slf4j
 public class SendMqRetryHelper {
