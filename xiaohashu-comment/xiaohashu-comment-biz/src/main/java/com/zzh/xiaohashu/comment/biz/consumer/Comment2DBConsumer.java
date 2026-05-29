@@ -164,7 +164,7 @@ public class Comment2DBConsumer {
                             // 如果被回复的评论属于一级评论 那么父评论 ID 就是被回复的评论 ID
                             commentBO.setParentId(replyCommentDO.getId());
                             if (Objects.equals(replyCommentDO.getLevel(), CommentLevelEnum.TWO.getCode())) {
-                                // 如果被回复的评论属于二级评论 那么父评论 ID 就是被回复的评论的父评论 ID 最终指向最顶上的一级评论ID
+                                // 如果被回复的评论属于二级评论 那么父评论 ID 就是被回复的评论的父评论 ID 递归最终指向最顶上的一级评论ID
                                 commentBO.setParentId(replyCommentDO.getParentId());
                             }
                             // 回复的哪个用户
@@ -202,10 +202,12 @@ public class Comment2DBConsumer {
                 // 如果批量插入的行数大于 0
                 if (Objects.nonNull(insertedRows) && insertedRows > 0) {
                     // 构建发送给计数服务的 DTO 集合
-                    List<CountPublishCommentMqDTO> countPublishCommentMqDTOS = publishCommentMqDTOS.stream()
-                            .map(publishCommentMqDTO -> CountPublishCommentMqDTO.builder()
-                                    .noteId(publishCommentMqDTO.getNoteId())
-                                    .commentId(publishCommentMqDTO.getCommentId())
+                    List<CountPublishCommentMqDTO> countPublishCommentMqDTOS = commentBOS.stream()
+                            .map(commentBO -> CountPublishCommentMqDTO.builder()
+                                    .noteId(commentBO.getNoteId())
+                                    .commentId(commentBO.getId())
+                                    .level(commentBO.getLevel())
+                                    .parentId(commentBO.getParentId())
                                     .build())
                             .toList();
 

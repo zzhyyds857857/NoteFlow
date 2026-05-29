@@ -39,7 +39,7 @@ public class CodeGenerator {
                             }});// 设置 XML 输出路径
                 })
                 .strategyConfig(builder -> {
-                    builder.addInclude("t_user_count", "t_note_count")
+                    builder.addInclude("t_comment")
                             .addTablePrefix("t_")// 去掉表前缀 t_
                             .entityBuilder()
                             .enableLombok()// 开启 lombok
