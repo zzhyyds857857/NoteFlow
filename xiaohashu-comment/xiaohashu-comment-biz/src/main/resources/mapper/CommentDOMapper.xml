@@ -29,11 +29,22 @@
 
     <select id="selectByCommentIds" resultType="com.zzh.xiaohashu.comment.biz.dataobject.CommentDO">
         select
-        id, level, parent_id, user_id,child_comment_total,like_total
+        id, level, parent_id, user_id,child_comment_total,like_total,first_reply_comment_id
         from t_comment
         where id in
         <foreach collection="commentIds" open="(" separator="," close=")" item="commentId">
             #{commentId}
         </foreach>
     </select>
+
+    <select id="selectEarliestByParentId" resultType="com.zzh.xiaohashu.comment.biz.dataobject.CommentDO">
+        select id from t_comment
+        where parent_id = #{parentId} and level = 2 order by create_time asc limit 1
+    </select>
+
+    <update id="updateFirstReplyCommentIdByPrimaryKey">
+        update t_comment
+        set first_reply_comment_id = #{firstReplyCommentId}
+        where id = #{commentId}
+    </update>
 </mapper>

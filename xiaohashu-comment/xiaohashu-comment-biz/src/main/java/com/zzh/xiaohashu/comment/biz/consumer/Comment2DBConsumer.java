@@ -212,7 +212,7 @@ public class Comment2DBConsumer {
                             .toList();
 
                     // 异步发送计数 MQ
-                    org.springframework.messaging.Message<String> message = MessageBuilder.withPayload(JsonUtils.toJsonString(countPublishCommentMqDTOS))
+                    Message<String> message = MessageBuilder.withPayload(JsonUtils.toJsonString(countPublishCommentMqDTOS))
                             .build();
 
                     // 异步发送 MQ 消息

@@ -102,4 +102,9 @@ public class CommentDO implements Serializable {
      * 二级评论总数（只有一级评论才需要统计）
      */
     private Long childCommentTotal;
+
+    /**
+     * 一级评论的第一个回复的评论ID
+     */
+    private Long firstReplyCommentId;
 }

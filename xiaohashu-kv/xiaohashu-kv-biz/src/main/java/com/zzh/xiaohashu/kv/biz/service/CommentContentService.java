@@ -2,6 +2,7 @@ package com.zzh.xiaohashu.kv.biz.service;
 
 import com.zzh.framework.common.response.Response;
 import com.zzh.xiaohashu.kv.dto.req.BatchAddCommentContentReqDTO;
+import com.zzh.xiaohashu.kv.dto.req.BatchFindCommentContentReqDTO;
 
 /**
  * @author zzh
@@ -15,4 +16,11 @@ public interface CommentContentService {
      * @return
      */
     Response<?> batchAddCommentContent(BatchAddCommentContentReqDTO batchAddCommentContentReqDTO);
+
+    /**
+     * 批量查询评论内容
+     * @param batchFindCommentContentReqDTO
+     * @return
+     */
+    Response<?> batchFindCommentContent(BatchFindCommentContentReqDTO batchFindCommentContentReqDTO);
 }
