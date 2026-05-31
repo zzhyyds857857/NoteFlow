@@ -4,6 +4,8 @@ import com.zzh.xiaohashu.count.biz.domain.dataobject.CommentDO;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import org.apache.ibatis.annotations.Param;
 
+import java.util.List;
+
 /**
  * <p>
  * 评论表 Mapper 接口
@@ -20,5 +22,4 @@ public interface CommentDOMapper extends BaseMapper<CommentDO> {
      * @return
      */
     int updateChildCommentTotal(@Param("parentId") Long parentId, @Param("count") int count);
-
 }

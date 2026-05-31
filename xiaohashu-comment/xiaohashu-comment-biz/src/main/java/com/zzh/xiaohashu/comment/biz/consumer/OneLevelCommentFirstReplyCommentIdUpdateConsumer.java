@@ -7,7 +7,7 @@ import com.google.common.collect.Lists;
 import com.zzh.framework.common.util.JsonUtils;
 import com.zzh.xiaohashu.comment.biz.constant.MQConstants;
 import com.zzh.xiaohashu.comment.biz.constant.RedisKeyConstants;
-import com.zzh.xiaohashu.comment.biz.dataobject.CommentDO;
+import com.zzh.xiaohashu.comment.biz.domain.dataobject.CommentDO;
 import com.zzh.xiaohashu.comment.biz.domain.mapper.CommentDOMapper;
 import com.zzh.xiaohashu.comment.biz.enums.CommentLevelEnum;
 import com.zzh.xiaohashu.comment.biz.model.dto.CountPublishCommentMqDTO;

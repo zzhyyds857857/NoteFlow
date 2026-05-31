@@ -1,7 +1,6 @@
-package com.zzh.xiaohashu.comment.biz.dataobject;
+package com.zzh.xiaohashu.comment.biz.domain.dataobject;
 
 import com.baomidou.mybatisplus.annotation.IdType;
-import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import java.io.Serializable;
@@ -107,4 +106,9 @@ public class CommentDO implements Serializable {
      * 一级评论的第一个回复的评论ID
      */
     private Long firstReplyCommentId;
+
+    /**
+     * 热度值
+     */
+    private Double heat;
 }

@@ -27,9 +27,11 @@
         </foreach>
     </update>
 
-    <select id="selectByCommentIds" resultType="com.zzh.xiaohashu.comment.biz.dataobject.CommentDO">
+    <select id="selectByCommentIds" resultType="com.zzh.xiaohashu.comment.biz.domain.dataobject.CommentDO">
         select
-        id, level, parent_id, user_id,child_comment_total,like_total,first_reply_comment_id
+        id, user_id, content_uuid, is_content_empty, image_url, like_total,
+        is_top, create_time, first_reply_comment_id, child_comment_total,
+        level, parent_id, heat
         from t_comment
         where id in
         <foreach collection="commentIds" open="(" separator="," close=")" item="commentId">
@@ -37,9 +39,31 @@
         </foreach>
     </select>
 
-    <select id="selectEarliestByParentId" resultType="com.zzh.xiaohashu.comment.biz.dataobject.CommentDO">
+    <select id="selectEarliestByParentId" resultType="com.zzh.xiaohashu.comment.biz.domain.dataobject.CommentDO">
         select id from t_comment
         where parent_id = #{parentId} and level = 2 order by create_time asc limit 1
+    </select>
+
+    <select id="selectPageList" resultType="com.zzh.xiaohashu.comment.biz.domain.dataobject.CommentDO">
+        select id, user_id, content_uuid, is_content_empty, image_url, like_total,
+               is_top, create_time, first_reply_comment_id, child_comment_total,heat
+        from t_comment
+        where note_id = #{noteId} and level = 1 order by heat desc
+        limit #{offset}, #{pageSize}
+    </select>
+    <select id="selectTwoLevelCommentByIds" resultType="com.zzh.xiaohashu.comment.biz.domain.dataobject.CommentDO">
+        select
+        id, user_id, content_uuid, is_content_empty, image_url, like_total, create_time,heat
+        from t_comment
+        where id in
+        <foreach collection="commentIds" open="(" separator="," close=")" item="commentId">
+            #{commentId}
+        </foreach>
+    </select>
+    <select id="selectHeatComments" resultType="com.zzh.xiaohashu.comment.biz.domain.dataobject.CommentDO">
+        select id, heat
+        from t_comment
+        where note_id = #{noteId} and level = 1 order by heat desc limit 500
     </select>
 
     <update id="updateFirstReplyCommentIdByPrimaryKey">

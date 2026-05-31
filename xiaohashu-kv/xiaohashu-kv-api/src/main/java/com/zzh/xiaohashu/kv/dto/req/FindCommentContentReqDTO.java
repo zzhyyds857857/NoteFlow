@@ -23,7 +23,4 @@ public class FindCommentContentReqDTO {
     @NotBlank(message = "评论正文 ID 不能为空")
     private String contentId;
 
-    public String getYearMonth() {
-        return yearMonth;
-    }
 }

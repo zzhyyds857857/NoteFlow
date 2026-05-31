@@ -4,8 +4,8 @@
     <file url="file://$APPLICATION_CONFIG_DIR$/consoles/db/4d75499c-1e51-4790-a06a-69bda458c53d/console.sql" value="4d75499c-1e51-4790-a06a-69bda458c53d" />
     <file url="file://$APPLICATION_CONFIG_DIR$/consoles/db/a0746ad1-a3ef-4b3e-83fd-dc927cd2a65b/console.sql" value="a0746ad1-a3ef-4b3e-83fd-dc927cd2a65b" />
     <file url="file://$PROJECT_DIR$/xiaohashu-comment/xiaohashu-comment-biz/src/main/resources/mapper/CommentDOMapper.xml" value="a0746ad1-a3ef-4b3e-83fd-dc927cd2a65b" />
+    <file url="file://$PROJECT_DIR$/xiaohashu-comment/xiaohashu-comment-biz/src/main/resources/mapper/NoteCountDOMapper.xml" value="a0746ad1-a3ef-4b3e-83fd-dc927cd2a65b" />
     <file url="file://$PROJECT_DIR$/xiaohashu-count/xiaohashu-count-biz/src/main/resources/mapper/CommentDOMapper.xml" value="a0746ad1-a3ef-4b3e-83fd-dc927cd2a65b" />
-    <file url="file://$PROJECT_DIR$/xiaohashu-count/xiaohashu-count-biz/src/main/resources/mapper/NoteCountDOMapper.xml" value="a0746ad1-a3ef-4b3e-83fd-dc927cd2a65b" />
     <file url="file://$PROJECT_DIR$/xiaohashu-count/xiaohashu-count-biz/src/main/resources/mapper/UserCountDOMapper.xml" value="a0746ad1-a3ef-4b3e-83fd-dc927cd2a65b" />
     <file url="file://$PROJECT_DIR$/xiaohashu-data-align/src/main/resources/mapper/CreateTableMapper.xml" value="a0746ad1-a3ef-4b3e-83fd-dc927cd2a65b" />
     <file url="file://$PROJECT_DIR$/xiaohashu-data-align/src/main/resources/mapper/DeleteMapper.xml" value="a0746ad1-a3ef-4b3e-83fd-dc927cd2a65b" />

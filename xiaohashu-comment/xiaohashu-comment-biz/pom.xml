@@ -176,6 +176,11 @@
             <artifactId>spring-boot-starter-data-redis</artifactId>
         </dependency>
 
+        <dependency>
+            <groupId>com.zzh</groupId>
+            <artifactId>xiaohashu-user-api</artifactId>
+        </dependency>
+
 
     </dependencies>
 

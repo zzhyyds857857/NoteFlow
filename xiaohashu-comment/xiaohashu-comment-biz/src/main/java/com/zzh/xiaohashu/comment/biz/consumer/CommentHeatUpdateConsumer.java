@@ -5,7 +5,7 @@ import com.google.common.collect.Lists;
 import com.google.common.collect.Sets;
 import com.zzh.framework.common.util.JsonUtils;
 import com.zzh.xiaohashu.comment.biz.constant.MQConstants;
-import com.zzh.xiaohashu.comment.biz.dataobject.CommentDO;
+import com.zzh.xiaohashu.comment.biz.domain.dataobject.CommentDO;
 import com.zzh.xiaohashu.comment.biz.domain.mapper.CommentDOMapper;
 import com.zzh.xiaohashu.comment.biz.model.bo.CommentHeatBO;
 import com.zzh.xiaohashu.comment.biz.util.HeatCalculator;

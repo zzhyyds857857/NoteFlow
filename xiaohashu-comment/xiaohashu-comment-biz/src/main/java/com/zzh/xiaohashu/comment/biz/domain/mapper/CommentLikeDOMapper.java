@@ -1,6 +1,6 @@
 package com.zzh.xiaohashu.comment.biz.domain.mapper;
 
-import com.zzh.xiaohashu.comment.biz.dataobject.CommentLikeDO;
+import com.zzh.xiaohashu.comment.biz.domain.dataobject.CommentLikeDO;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 
 /**

@@ -1,26 +1,26 @@
-package com.zzh.xiaohashu.comment.biz.dataobject;
+package com.zzh.xiaohashu.comment.biz.domain.dataobject;
 
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import java.io.Serializable;
-import java.time.LocalDateTime;
 import lombok.Getter;
 import lombok.Setter;
 
 /**
  * <p>
- * 评论点赞表
+ * 笔记计数表
  * </p>
  *
  * @author zzh
- * @since 2026-05-27
+ * @since 2026-05-30
  */
 @Getter
 @Setter
-@TableName("t_comment_like")
-public class CommentLikeDO implements Serializable {
+@TableName("t_note_count")
+public class NoteCountDO implements Serializable {
+
     /**
      * 主键ID
      */
@@ -28,17 +28,22 @@ public class CommentLikeDO implements Serializable {
     private Long id;
 
     /**
-     * 用户ID
+     * 笔记ID
      */
-    private Long userId;
+    private Long noteId;
 
     /**
-     * 评论ID
+     * 获得点赞总数
      */
-    private Long commentId;
+    private Long likeTotal;
 
     /**
-     * 创建时间
+     * 获得收藏总数
      */
-    private LocalDateTime createTime;
+    private Long collectTotal;
+
+    /**
+     * 被评论总数
+     */
+    private Long commentTotal;
 }
