@@ -1,6 +1,6 @@
 package com.zzh.xiaohashu.count.biz.consumer;
 
-import com.alibaba.nacos.shaded.com.google.common.util.concurrent.RateLimiter;
+import com.google.common.util.concurrent.RateLimiter;
 import com.zzh.framework.common.util.JsonUtils;
 import com.zzh.xiaohashu.count.biz.constant.MQConstants;
 import com.zzh.xiaohashu.count.biz.domain.mapper.UserCountDOMapper;

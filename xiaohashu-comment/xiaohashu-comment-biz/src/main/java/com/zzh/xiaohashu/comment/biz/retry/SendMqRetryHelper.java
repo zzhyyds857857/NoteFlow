@@ -1,5 +1,7 @@
 package com.zzh.xiaohashu.comment.biz.retry;
 
+import com.zzh.xiaohashu.comment.biz.domain.dataobject.MqSendFailDO;
+import com.zzh.xiaohashu.comment.biz.domain.mapper.MqSendFailDOMapper;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.rocketmq.client.producer.SendCallback;
@@ -26,6 +28,8 @@ public class SendMqRetryHelper {
     private ThreadPoolTaskExecutor threadPoolTaskExecutor;
     @Resource
     private RetryTemplate retryTemplate;
+    @Resource
+    private MqSendFailDOMapper mqSendFailDOMapper;
 
 
     /**
@@ -66,11 +70,11 @@ public class SendMqRetryHelper {
                 // 通过 retryTemplate 执行重试
                 retryTemplate.execute((RetryCallback<Void, RuntimeException>) //传入一个RetryCallback回调接口 给Lambda做类型声明 匹配哪个重载方法
                         retrycontext -> {//方法参数 当前重试的状态信息
-                    log.info("==> 开始重试 MQ 发送, 当前重试次数: {}, 时间: {}", retrycontext.getRetryCount() + 1, LocalDateTime.now());
-                    // 同步发送 MQ
-                    rocketMQTemplate.syncSend(topic, message);
-                    return null;
-                });
+                            log.info("==> 开始重试 MQ 发送, 当前重试次数: {}, 时间: {}", retrycontext.getRetryCount() + 1, LocalDateTime.now());
+                            // 同步发送 MQ
+                            rocketMQTemplate.syncSend(topic, message);
+                            return null;
+                        });
             } catch (Exception e) {
                 // 多次重试失败，进入兜底方案
                 fallback(e, topic, message.getPayload());
@@ -84,7 +88,16 @@ public class SendMqRetryHelper {
     private void fallback(Exception e, String topic, String bodyJson) {
         log.error("==> 多次发送失败, 进入兜底方案, Topic: {}, bodyJson: {}", topic, bodyJson);
 
-        // TODO:
+        try {
+            MqSendFailDO mqSendFailDO = new MqSendFailDO();
+            mqSendFailDO.setTopic(topic);
+            mqSendFailDO.setBodyJson(bodyJson);
+            mqSendFailDO.setCreateTime(LocalDateTime.now());
+            mqSendFailDOMapper.insert(mqSendFailDO);
+            log.info("==> MQ 发送失败记录已写入数据库, id: {}, Topic: {}", mqSendFailDO.getId(), topic);
+        } catch (Exception ex) {
+            log.error("==> MQ 发送失败记录写入数据库失败", ex);
+        }
     }
 
 

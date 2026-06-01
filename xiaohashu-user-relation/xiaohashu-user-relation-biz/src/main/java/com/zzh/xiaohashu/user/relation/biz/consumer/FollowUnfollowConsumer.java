@@ -58,7 +58,7 @@ public class FollowUnfollowConsumer implements RocketMQListener<Message> {
     @Resource
     private RateLimiter rateLimiter;
     @Resource
-    private RedisTemplate redisTemplate;
+    private RedisTemplate<String, Object> redisTemplate;
     @Resource
     private RocketMQTemplate rocketMQTemplate;
 
