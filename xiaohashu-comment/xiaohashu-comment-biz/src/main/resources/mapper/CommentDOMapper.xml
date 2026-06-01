@@ -14,6 +14,7 @@
             , #{comment.replyCommentId}, #{comment.replyUserId}, #{comment.isTop}, #{comment.createTime}, #{comment.updateTime})
         </foreach>
     </insert>
+
     <update id="batchUpdateHeatByCommentIds">
         update t_comment
         set heat = case id
@@ -51,6 +52,7 @@
         where note_id = #{noteId} and level = 1 order by heat desc
         limit #{offset}, #{pageSize}
     </select>
+
     <select id="selectTwoLevelCommentByIds" resultType="com.zzh.xiaohashu.comment.biz.domain.dataobject.CommentDO">
         select
         id, user_id, content_uuid, is_content_empty, image_url, like_total, create_time,heat
@@ -60,15 +62,39 @@
             #{commentId}
         </foreach>
     </select>
+
     <select id="selectHeatComments" resultType="com.zzh.xiaohashu.comment.biz.domain.dataobject.CommentDO">
         select id, heat
         from t_comment
         where note_id = #{noteId} and level = 1 order by heat desc limit 500
     </select>
 
+    <select id="selectChildCommentTotalById" resultType="java.lang.Long">
+        select child_comment_total from t_comment
+        where id = #{commentId} and level = 1
+    </select>
+
+    <select id="selectChildPageList" resultType="com.zzh.xiaohashu.comment.biz.domain.dataobject.CommentDO">
+        select id, user_id, note_id, content_uuid, is_content_empty, image_url, like_total,
+               create_time, reply_user_id, parent_id, reply_comment_id
+        from t_comment
+        where parent_id = #{parentId} and level = 2 order by id asc
+        limit #{offset}, #{pageSize}
+    </select>
+
+    <select id="selectCommentCountByIds" resultType="com.zzh.xiaohashu.comment.biz.domain.dataobject.CommentDO">
+        select
+        id, child_comment_total, like_total, level
+        from t_comment
+        where id in
+        <foreach collection="commentIds" open="(" separator="," close=")" item="commentId">
+            #{commentId}
+        </foreach>
+    </select>
+
     <update id="updateFirstReplyCommentIdByPrimaryKey">
         update t_comment
         set first_reply_comment_id = #{firstReplyCommentId}
-        where id = #{id}
+        where id = #{commentId}
     </update>
 </mapper>

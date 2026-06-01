@@ -7,6 +7,7 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import com.google.common.base.Preconditions;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
+import com.google.common.collect.Sets;
 import com.zzh.framework.biz.context.context.LoginUserContextHolder;
 import com.zzh.framework.common.constant.DateConstants;
 import com.zzh.framework.common.exception.BizException;
@@ -19,10 +20,13 @@ import com.zzh.xiaohashu.comment.biz.constant.RedisKeyConstants;
 import com.zzh.xiaohashu.comment.biz.domain.dataobject.CommentDO;
 import com.zzh.xiaohashu.comment.biz.domain.mapper.CommentDOMapper;
 import com.zzh.xiaohashu.comment.biz.domain.mapper.NoteCountDOMapper;
+import com.zzh.xiaohashu.comment.biz.enums.CommentLevelEnum;
 import com.zzh.xiaohashu.comment.biz.enums.ResponseCodeEnum;
+import com.zzh.xiaohashu.comment.biz.model.dto.FindChildCommentPageListReqDTO;
 import com.zzh.xiaohashu.comment.biz.model.dto.FindCommentPageListReqDTO;
 import com.zzh.xiaohashu.comment.biz.model.dto.PublishCommentMqDTO;
 import com.zzh.xiaohashu.comment.biz.model.dto.PublishCommentReqDTO;
+import com.zzh.xiaohashu.comment.biz.model.vo.FindChildCommentItemRspVO;
 import com.zzh.xiaohashu.comment.biz.model.vo.FindCommentItemRspVO;
 import com.zzh.xiaohashu.comment.biz.retry.SendMqRetryHelper;
 import com.zzh.xiaohashu.comment.biz.rpc.DistributedIdGeneratorRpcService;
@@ -37,6 +41,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.util.Strings;
 import org.apache.rocketmq.spring.core.RocketMQTemplate;
+import org.checkerframework.checker.nullness.qual.Nullable;
+import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.*;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.stereotype.Service;
@@ -190,7 +196,7 @@ public class CommentServiceImpl implements CommentService {
                 // Set 转 List
                 List<Object> commentIdList = Lists.newArrayList(commentIds);
 
-                // 先查询本地缓存
+                // 先查询本地缓存中的评论详情 Json
                 // 新建一个集合，用于存储本地缓存中不存在的评论 ID
                 List<Long> localCacheExpiredCommentIds = Lists.newArrayList();
 
@@ -200,7 +206,6 @@ public class CommentServiceImpl implements CommentService {
                         .toList();
 
                 // 批量查询本地缓存
-
                 Map<Long, String> commentIdAndDetailJsonMap = LOCAL_CACHE.getAll(localCacheKeys, missingKeys -> {//批量未命中KEY的处理函数
                     // 没查到的评论ID 记录下来，后面去Redis/DB查
                     // 对于本地缓存中缺失的 key，返回空字符串
@@ -226,6 +231,13 @@ public class CommentServiceImpl implements CommentService {
 
                 // 若 localCacheExpiredCommentIds 大小等于 0，说明评论详情数据都在本地缓存中，直接响应返参
                 if (CollUtil.size(localCacheExpiredCommentIds) == 0) {
+
+                    // 计数数据需要从 Redis 中查 并设置到对应的 VO 评论实体类中
+                    if (CollUtil.isNotEmpty(commentRspVOS)) {
+                        setCommentCountData(commentRspVOS, localCacheExpiredCommentIds);
+                    }
+
+
                     return PageResponse.success(commentRspVOS, pageNo, count, pageSize);
                 }
 
@@ -249,6 +261,11 @@ public class CommentServiceImpl implements CommentService {
                         // 评论失效，添加到失效评论列表
                         expiredCommentIds.add(Long.valueOf(commentIdList.get(i).toString()));
                     }
+                }
+
+                // 对于缓存中存在的评论详情, 需要再次查询其计数数据
+                if (CollUtil.isNotEmpty(commentRspVOS)) {
+                    setCommentCountData(commentRspVOS, expiredCommentIds);
                 }
 
                 // 对于不存在的一级评论，需要批量从数据库中查询，并添加到 commentRspVOS 中
@@ -281,6 +298,278 @@ public class CommentServiceImpl implements CommentService {
 
     }
 
+    /**
+     * 设置评论 VO 的计数
+     *
+     * @param commentRspVOS 返参 VO 集合
+     * @param expiredCommentIds 缓存中已失效的评论 ID 集合
+     */
+    private void setCommentCountData(List<FindCommentItemRspVO> commentRspVOS, List<Long> expiredCommentIds) {
+
+        // 准备从评论 Hash 中查询计数 (子评论总数、被点赞数)
+        // 缓存中存在的评论 ID
+        List<Long> notExpiredCommentIds = Lists.newArrayList();
+
+        // 遍历从缓存中解析出的 VO 集合，提取一级、二级评论 ID
+        // 收集要查计数的评论 ID
+        commentRspVOS.forEach(commentRspVO -> {
+            Long oneLevelCommentId = commentRspVO.getCommentId();
+            notExpiredCommentIds.add(oneLevelCommentId);
+            FindCommentItemRspVO firstCommentVO = commentRspVO.getFirstReplyComment();
+            if (Objects.nonNull(firstCommentVO)) {
+                notExpiredCommentIds.add(firstCommentVO.getCommentId());
+            }
+        });
+
+        // 已失效的 Hash 评论 ID
+        List<Long> expiredCountCommentIds = Lists.newArrayList();
+
+        // 构建需要查询的 Hash Key 集合
+        List<String> commentCountKeys = notExpiredCommentIds.stream()
+                .map(RedisKeyConstants::buildCountCommentKey).toList();
+
+        // 使用 RedisTemplate 执行管道批量操作
+        List<Object> results = redisTemplate.executePipelined(new SessionCallback<>() {
+            @Override
+            public Object execute(RedisOperations operations) {
+                // 遍历需要查询的评论计数的 Hash 键集合
+                commentCountKeys.forEach(key ->
+                        // 在管道中执行 Redis 的 hash.entries 操作
+                        // 此操作会获取指定 Hash 键中所有的字段和值
+                        operations.opsForHash().entries(key));
+                return null;
+            }
+        });
+
+        // 评论 ID - 计数数据字典
+        Map<Long, Map<Object, Object>> commentIdAndCountMap = Maps.newHashMap();
+        // 遍历未过期的评论 ID 集合
+        for (int i = 0; i < notExpiredCommentIds.size(); i++) {
+            // 当前评论 ID 兼容的写法
+            Long currCommentId = Long.valueOf(notExpiredCommentIds.get(i).toString());
+            // 从缓存查询结果中，获取对应 Hash
+            Map<Object, Object> hash = (Map<Object, Object>) results.get(i);
+            // 若 Hash 结果为空，说明缓存中不存在，添加到 expiredCountCommentIds 中，保存一下
+            if (CollUtil.isEmpty(hash)) {
+                expiredCountCommentIds.add(currCommentId);
+                continue;
+            }
+            // 若存在，则将数据添加到 commentIdAndCountMap 中，方便后续读取
+            commentIdAndCountMap.put(currCommentId, hash);
+        }
+
+        // 若已过期的计数评论 ID 集合大于 0，说明部分计数数据不在 Redis 缓存中
+        // 需要查询数据库，并将这部分的评论计数 Hash 同步到 Redis 中
+        if(CollUtil.size(expiredCountCommentIds)>0){
+            // 查询数据库
+            List<CommentDO> commentDOS = commentDOMapper.selectCommentCountByIds(expiredCountCommentIds);
+
+            commentDOS.forEach(commentDO -> {
+                Integer level = commentDO.getLevel();
+                Map<Object, Object> map = Maps.newHashMap();
+                map.put(RedisKeyConstants.FIELD_LIKE_TOTAL, commentDO.getLikeTotal());
+                // 只有一级评论需要统计子评论总数
+                if (Objects.equals(level, CommentLevelEnum.ONE.getCode())) {
+                    map.put(RedisKeyConstants.FIELD_CHILD_COMMENT_TOTAL, commentDO.getChildCommentTotal());
+                }
+                // 统一添加到 commentIdAndCountMap 字典中，方便后续查询
+                commentIdAndCountMap.put(commentDO.getId(), map);
+            });
+
+            // 异步同步到 Redis 中
+            threadPoolTaskExecutor.execute(() -> {
+                redisTemplate.executePipelined(new SessionCallback<>() {
+                    @Override
+                    public Object execute(RedisOperations operations) {
+                        commentDOS.forEach(commentDO -> {
+                            // 构建 Hash Key
+                            String key = RedisKeyConstants.buildCountCommentKey(commentDO.getId());
+                            // 评论级别
+                            Integer level = commentDO.getLevel();
+                            // 设置 Field 数据
+                            Map<String, Long> fieldsMap = Objects.equals(level, CommentLevelEnum.ONE.getCode()) ?
+                                    Map.of(RedisKeyConstants.FIELD_CHILD_COMMENT_TOTAL, commentDO.getChildCommentTotal(),
+                                            RedisKeyConstants.FIELD_LIKE_TOTAL, commentDO.getLikeTotal()) : Map.of(RedisKeyConstants.FIELD_LIKE_TOTAL, commentDO.getLikeTotal());
+                            // 添加 Hash 数据
+                            operations.opsForHash().putAll(key, fieldsMap);
+
+                            // 设置随机过期时间 (5小时以内)
+                            long expireTime = RandomUtil.randomInt(5 * 60 * 60);
+                            operations.expire(key, expireTime, TimeUnit.SECONDS);
+                        });
+                        return null;
+                    }
+                });
+            });
+        }
+
+        // 遍历 VO, 设置对应评论的二级评论数、点赞数
+        for (FindCommentItemRspVO commentRspVO : commentRspVOS) {
+            // 评论 ID
+            Long commentId = commentRspVO.getCommentId();
+
+            // 若当前这条评论是从数据库中查询出来的, 则无需设置二级评论数、点赞数，以数据库查询出来的为主
+            if (CollUtil.isNotEmpty(expiredCommentIds) && expiredCommentIds.contains(commentId)) {
+                continue;
+            }
+
+            // 设置一级评论的子评论总数、点赞数
+            Map<Object, Object> hash = commentIdAndCountMap.get(commentId);
+            if (CollUtil.isNotEmpty(hash)) {
+                Object childCommentTotalObj = hash.get(RedisKeyConstants.FIELD_CHILD_COMMENT_TOTAL);
+                Long childCommentTotal = Objects.isNull(childCommentTotalObj) ? 0 : Long.parseLong(childCommentTotalObj.toString());
+                Object likeTotalObj = hash.get(RedisKeyConstants.FIELD_LIKE_TOTAL);
+                Long likeTotal = Objects.isNull(likeTotalObj) ? 0 : Long.parseLong(likeTotalObj.toString());
+                commentRspVO.setChildCommentTotal(childCommentTotal);
+                commentRspVO.setLikeTotal(likeTotal);
+                // 最初回复的二级评论
+                FindCommentItemRspVO firstCommentVO = commentRspVO.getFirstReplyComment();
+                if (Objects.nonNull(firstCommentVO)) {
+                    Long firstCommentId = firstCommentVO.getCommentId();
+                    Map<Object, Object> firstCommentHash = commentIdAndCountMap.get(firstCommentId);
+                    if (CollUtil.isNotEmpty(firstCommentHash)) {
+                        Long firstCommentLikeTotal = Long.valueOf(firstCommentHash.get(RedisKeyConstants.FIELD_LIKE_TOTAL).toString());
+                        firstCommentVO.setLikeTotal(firstCommentLikeTotal);
+                    }
+                }
+            }
+        }
+
+    }
+
+    /**
+     * 查询二级评论分页数据
+     *
+     * @param findChildCommentPageListReqDTO
+     * @return
+     */
+    @Override
+    public PageResponse<FindChildCommentItemRspVO> findChildCommentPageList(FindChildCommentPageListReqDTO findChildCommentPageListReqDTO) {
+        // 父评论 ID
+        Long parentCommentId = findChildCommentPageListReqDTO.getParentCommentId();
+        // 当前页码
+        Integer pageNo = findChildCommentPageListReqDTO.getPageNo();
+        // 每页展示的二级评论数 (小红书 APP 中是一次查询 6 条)
+        long pageSize = 6;
+
+        // TODO: 先从缓存中查（后面补充）
+
+        // 查询一级评论下子评论的总数 (直接查询 t_comment 表的 child_comment_total 字段，提升查询性能, 避免 count(*))
+        Long count = commentDOMapper.selectChildCommentTotalById(parentCommentId);
+
+        // 若该一级评论不存在，或者子评论总数为 0
+        if (Objects.isNull(count) || count == 0) {
+            return PageResponse.success(null, pageNo, 0);
+        }
+
+        // 分页返参 VO
+        List<FindChildCommentItemRspVO> childCommentRspVOS = Lists.newArrayList();
+
+        // 计算分页查询的偏移量 offset (需要 +1，因为最早回复的二级评论已经被展示了)
+        long offset = PageResponse.getOffset(pageNo, pageSize) + 1;
+
+        // 分页查询子评论
+        List<CommentDO> childCommentDOS = commentDOMapper.selectChildPageList(parentCommentId, offset, pageSize);
+
+        // 调用 KV 服务需要的入参
+        List<FindCommentContentReqDTO> findCommentContentReqDTOS = Lists.newArrayList();
+        // 调用用户服务的入参
+        Set<Long> userIds = Sets.newHashSet();
+
+        // 归属的笔记 ID
+        Long noteId = null;
+
+        // 循环提取 RPC 调用需要的入参数据
+        for (CommentDO childCommentDO : childCommentDOS) {
+            noteId = childCommentDO.getNoteId();
+            // 构建调用 KV 服务批量查询评论内容的入参
+            boolean isContentEmpty = childCommentDO.getIsContentEmpty();
+            if (!isContentEmpty) {
+                FindCommentContentReqDTO findCommentContentReqDTO = FindCommentContentReqDTO.builder()
+                        .contentId(childCommentDO.getContentUuid())
+                        .yearMonth(DateConstants.DATE_FORMAT_Y_M.format(childCommentDO.getCreateTime()))
+                        .build();
+                findCommentContentReqDTOS.add(findCommentContentReqDTO);
+            }
+
+            // 构建调用用户服务批量查询用户信息的入参 (包含评论发布者、回复的目标用户)
+            userIds.add(childCommentDO.getUserId());
+
+            Long parentId = childCommentDO.getParentId();
+            Long replyCommentId = childCommentDO.getReplyCommentId();
+            // 若当前评论的 replyCommentId 不等于 parentId，则前端需要展示回复的哪个用户，如  “回复 犬小哈：”
+            if (!Objects.equals(parentId, replyCommentId)) {
+                userIds.add(childCommentDO.getReplyUserId());
+            }
+        }
+
+        // RPC: 调用 KV 服务，批量获取评论内容
+        List<FindCommentContentRspVO> findCommentContentRspDTOS =
+                keyValueRpcService.batchFindCommentContent(noteId, findCommentContentReqDTOS);
+
+        // DTO 集合转 Map, 方便后续拼装数据
+        Map<String, String> commentUuidAndContentMap = null;
+        if (CollUtil.isNotEmpty(findCommentContentRspDTOS)) {
+            commentUuidAndContentMap = findCommentContentRspDTOS.stream()
+                    .collect(Collectors.toMap(FindCommentContentRspVO::getContentId, FindCommentContentRspVO::getContent));
+        }
+
+        // RPC: 调用用户服务，批量获取用户信息（头像、昵称等）
+        List<FindUserByIdRspVO> findUserByIdRspDTOS = userRpcService.findByIds(userIds.stream().toList());
+
+        // DTO 集合转 Map, 方便后续拼装数据
+        Map<Long, FindUserByIdRspVO> userIdAndDTOMap = null;
+        if (CollUtil.isNotEmpty(findUserByIdRspDTOS)) {
+            userIdAndDTOMap = findUserByIdRspDTOS.stream()
+                    .collect(Collectors.toMap(FindUserByIdRspVO::getId, findUserByIdRspVO -> findUserByIdRspVO ));
+        }
+
+        // DO 转 VO
+        for (CommentDO childCommentDO : childCommentDOS) {
+            // 构建 VO 实体类
+            Long userId = childCommentDO.getUserId();
+            FindChildCommentItemRspVO childCommentRspVO = FindChildCommentItemRspVO.builder()
+                    .userId(userId)
+                    .commentId(childCommentDO.getId())
+                    .imageUrl(childCommentDO.getImageUrl())
+                    .createTime(DateUtils.formatRelativeTime(childCommentDO.getCreateTime()))
+                    .likeTotal(childCommentDO.getLikeTotal())
+                    .build();
+
+            // 填充用户信息(包括评论发布者、回复的用户)
+            if (CollUtil.isNotEmpty(userIdAndDTOMap)) {
+                FindUserByIdRspVO findUserByIdRspDTO = userIdAndDTOMap.get(userId);
+                // 评论发布者用户信息(头像、昵称)
+                if (Objects.nonNull(findUserByIdRspDTO)) {
+                    childCommentRspVO.setAvatar(findUserByIdRspDTO.getAvatar());
+                    childCommentRspVO.setNickname(findUserByIdRspDTO.getNickName());
+                }
+
+                // 评论回复的哪个
+                Long replyCommentId = childCommentDO.getReplyCommentId();
+                Long parentId = childCommentDO.getParentId();
+
+                if (Objects.nonNull(replyCommentId) && !Objects.equals(replyCommentId, parentId)) {
+                    Long replyUserId = childCommentDO.getReplyUserId();
+                    FindUserByIdRspVO replyUser = userIdAndDTOMap.get(replyUserId);
+                    childCommentRspVO.setReplyUserName(replyUser.getNickName());
+                    childCommentRspVO.setReplyUserId(replyUser.getId());
+                }
+            }
+
+            // 评论内容
+            if (CollUtil.isNotEmpty(commentUuidAndContentMap)) {
+                String contentUuid = childCommentDO.getContentUuid();
+                if (StringUtils.isNotBlank(contentUuid)) {
+                    childCommentRspVO.setContent(commentUuidAndContentMap.get(contentUuid));
+                }
+            }
+
+            childCommentRspVOS.add(childCommentRspVO);
+        }
+
+        return PageResponse.success(childCommentRspVOS, pageNo, count, pageSize);
+    }
 
 
     /**
@@ -303,6 +592,13 @@ public class CommentServiceImpl implements CommentService {
         });
     }
 
+    /**
+     * 获取一级评论数据，并同步到本地缓存中
+     *
+     * @param oneLevelCommentDOS
+     * @param noteId
+     * @param commentRspVOS
+     */
     private void getCommentDataAndSync2Redis(List<CommentDO> oneLevelCommentDOS, Long noteId, List<FindCommentItemRspVO> commentRspVOS) {
         // 过滤出所有最早回复的二级评论 ID
         List<Long> twoLevelCommentIds = oneLevelCommentDOS.stream()

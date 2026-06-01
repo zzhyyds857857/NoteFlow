@@ -18,11 +18,6 @@ public class RedisKeyConstants {
     private static final String COUNT_COMMENT_TOTAL_KEY_PREFIX = "count:note:";
 
     /**
-     * Hash Field 键：评论总数
-     */
-    public static final String FIELD_COMMENT_TOTAL = "commentTotal";
-
-    /**
      * Key 前缀：评论分页 ZSET
      */
     private static final String COMMENT_LIST_KEY_PREFIX = "comment:list:";
@@ -31,6 +26,26 @@ public class RedisKeyConstants {
      * Key 前缀：评论详情 JSON
      */
     private static final String COMMENT_DETAIL_KEY_PREFIX = "comment:detail:";
+
+    /**
+     * 评论维度计数 Key 前缀
+     */
+    private static final String COUNT_COMMENT_KEY_PREFIX = "count:comment:";
+
+    /**
+     * Hash Field 键：评论总数
+     */
+    public static final String FIELD_COMMENT_TOTAL = "commentTotal";
+
+    /**
+     * Hash Field: 子评论总数
+     */
+    public static final String FIELD_CHILD_COMMENT_TOTAL = "childCommentTotal";
+
+    /**
+     * Hash Field: 点赞总数
+     */
+    public static final String FIELD_LIKE_TOTAL = "likeTotal";
 
 
     /**
@@ -69,4 +84,12 @@ public class RedisKeyConstants {
         return COMMENT_DETAIL_KEY_PREFIX + commentId;
     }
 
+    /**
+     * 构建评论维度计数 Key
+     * @param commentId
+     * @return
+     */
+    public static String buildCountCommentKey(Long commentId) {
+        return COUNT_COMMENT_KEY_PREFIX + commentId;
+    }
 }

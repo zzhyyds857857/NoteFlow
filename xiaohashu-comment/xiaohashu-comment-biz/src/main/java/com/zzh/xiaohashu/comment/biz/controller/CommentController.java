@@ -3,8 +3,10 @@ package com.zzh.xiaohashu.comment.biz.controller;
 import com.zzh.framework.biz.operationlog.aspect.ApiOperationLog;
 import com.zzh.framework.common.response.PageResponse;
 import com.zzh.framework.common.response.Response;
+import com.zzh.xiaohashu.comment.biz.model.dto.FindChildCommentPageListReqDTO;
 import com.zzh.xiaohashu.comment.biz.model.dto.FindCommentPageListReqDTO;
 import com.zzh.xiaohashu.comment.biz.model.dto.PublishCommentReqDTO;
+import com.zzh.xiaohashu.comment.biz.model.vo.FindChildCommentItemRspVO;
 import com.zzh.xiaohashu.comment.biz.model.vo.FindCommentItemRspVO;
 import com.zzh.xiaohashu.comment.biz.service.CommentService;
 import jakarta.annotation.Resource;
@@ -33,5 +35,11 @@ public class CommentController {
     @ApiOperationLog(description = "评论分页查询")
     public PageResponse<FindCommentItemRspVO> findCommentPageList(@Validated @RequestBody FindCommentPageListReqDTO findCommentPageListReqDTO) {
         return commentService.findCommentPageList(findCommentPageListReqDTO);
+    }
+
+    @PostMapping("/child/list")
+    @ApiOperationLog(description = "二级评论分页查询")
+    public PageResponse<FindChildCommentItemRspVO> findChildCommentPageList(@Validated @RequestBody FindChildCommentPageListReqDTO findChildCommentPageListReqDTO) {
+        return commentService.findChildCommentPageList(findChildCommentPageListReqDTO);
     }
 }
