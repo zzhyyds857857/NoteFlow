@@ -52,4 +52,10 @@ public class CommentController {
     public Response<Void> unlikeComment(@Validated @RequestBody UnLikeCommentReqDTO unLikeCommentReqDTO) {
         return commentService.unlikeComment(unLikeCommentReqDTO);
     }
+
+    @PostMapping("/delete")
+    @ApiOperationLog(description = "删除评论")
+    public Response<?> deleteComment(@Validated @RequestBody DeleteCommentReqDTO deleteCommentReqDTO) {
+        return commentService.deleteComment(deleteCommentReqDTO);
+    }
 }

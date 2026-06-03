@@ -3,6 +3,8 @@ package com.zzh.xiaohashu.comment.biz.enums;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 
+import java.util.Objects;
+
 /**
  * @author zzh
  * @description: 评论级别枚举
@@ -19,4 +21,12 @@ public enum CommentLevelEnum {
 
     private final Integer code;
 
+    public static CommentLevelEnum valueOf(Integer code) {
+        for (CommentLevelEnum commentLevelEnum : CommentLevelEnum.values()) {
+            if (Objects.equals(code, commentLevelEnum.getCode())) {
+                return commentLevelEnum;
+            }
+        }
+        return null;
+    }
 }

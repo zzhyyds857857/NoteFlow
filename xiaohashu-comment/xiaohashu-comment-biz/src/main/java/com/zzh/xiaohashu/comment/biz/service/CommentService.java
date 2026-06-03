@@ -42,4 +42,17 @@ public interface CommentService {
      * @return
      */
     Response<Void> unlikeComment(UnLikeCommentReqDTO unLikeCommentReqVO);
+
+    /**
+     * 删除评论
+     * @param deleteCommentReqDTO
+     * @return
+     */
+    Response<Void> deleteComment(DeleteCommentReqDTO deleteCommentReqDTO);
+
+    /**
+     * 删除本地评论缓存
+     * @param commentId
+     */
+    void deleteCommentLocalCache(Long commentId);
 }
