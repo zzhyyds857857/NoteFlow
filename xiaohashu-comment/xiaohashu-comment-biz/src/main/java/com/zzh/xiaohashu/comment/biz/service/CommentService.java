@@ -2,9 +2,7 @@ package com.zzh.xiaohashu.comment.biz.service;
 
 import com.zzh.framework.common.response.PageResponse;
 import com.zzh.framework.common.response.Response;
-import com.zzh.xiaohashu.comment.biz.model.dto.FindChildCommentPageListReqDTO;
-import com.zzh.xiaohashu.comment.biz.model.dto.FindCommentPageListReqDTO;
-import com.zzh.xiaohashu.comment.biz.model.dto.PublishCommentReqDTO;
+import com.zzh.xiaohashu.comment.biz.model.dto.*;
 import com.zzh.xiaohashu.comment.biz.model.vo.FindChildCommentItemRspVO;
 import com.zzh.xiaohashu.comment.biz.model.vo.FindCommentItemRspVO;
 
@@ -29,4 +27,19 @@ public interface CommentService {
      * @return
      */
     PageResponse<FindChildCommentItemRspVO> findChildCommentPageList(FindChildCommentPageListReqDTO findChildCommentPageListReqDTO);
+
+    /**
+     * 评论点赞
+     *
+     * @param likeCommentReqDTO
+     * @return
+     */
+    Response<Void> likeComment(LikeCommentReqDTO likeCommentReqDTO);
+
+    /**
+     * 取消评论点赞
+     * @param unLikeCommentReqVO
+     * @return
+     */
+    Response<Void> unlikeComment(UnLikeCommentReqDTO unLikeCommentReqVO);
 }

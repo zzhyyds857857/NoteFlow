@@ -17,6 +17,14 @@ import java.util.List;
  * @since 2026-05-27
  */
 public interface CommentDOMapper extends BaseMapper<CommentDO> {
+
+    /**
+     * 根据 评论Id 查询
+     * @param commentId
+     * @return
+     */
+    CommentDO selectByPrimaryKey(Long commentId);
+
     /**
      * 根据评论 ID 批量查询
      * @param commentIds
@@ -50,7 +58,7 @@ public interface CommentDOMapper extends BaseMapper<CommentDO> {
     /**
      * 更新一级评论的 first_reply_comment_id
      * @param firstReplyCommentId
-     * @param id
+     * @param commentId
      * @return
      */
     int updateFirstReplyCommentIdByPrimaryKey(@Param("firstReplyCommentId") Long firstReplyCommentId,
@@ -114,4 +122,6 @@ public interface CommentDOMapper extends BaseMapper<CommentDO> {
      */
     List<CommentDO> selectChildCommentsByParentIdAndLimit(@Param("parentId") Long parentId,
                                                           @Param("limit") int limit);
+
+
 }

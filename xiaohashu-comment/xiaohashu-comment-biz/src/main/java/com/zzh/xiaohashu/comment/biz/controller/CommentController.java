@@ -3,9 +3,7 @@ package com.zzh.xiaohashu.comment.biz.controller;
 import com.zzh.framework.biz.operationlog.aspect.ApiOperationLog;
 import com.zzh.framework.common.response.PageResponse;
 import com.zzh.framework.common.response.Response;
-import com.zzh.xiaohashu.comment.biz.model.dto.FindChildCommentPageListReqDTO;
-import com.zzh.xiaohashu.comment.biz.model.dto.FindCommentPageListReqDTO;
-import com.zzh.xiaohashu.comment.biz.model.dto.PublishCommentReqDTO;
+import com.zzh.xiaohashu.comment.biz.model.dto.*;
 import com.zzh.xiaohashu.comment.biz.model.vo.FindChildCommentItemRspVO;
 import com.zzh.xiaohashu.comment.biz.model.vo.FindCommentItemRspVO;
 import com.zzh.xiaohashu.comment.biz.service.CommentService;
@@ -41,5 +39,17 @@ public class CommentController {
     @ApiOperationLog(description = "二级评论分页查询")
     public PageResponse<FindChildCommentItemRspVO> findChildCommentPageList(@Validated @RequestBody FindChildCommentPageListReqDTO findChildCommentPageListReqDTO) {
         return commentService.findChildCommentPageList(findChildCommentPageListReqDTO);
+    }
+
+    @PostMapping("/like")
+    @ApiOperationLog(description = "评论点赞")
+    public Response<Void> likeComment(@Validated @RequestBody LikeCommentReqDTO likeCommentReqDTO) {
+        return commentService.likeComment(likeCommentReqDTO);
+    }
+
+    @PostMapping("/unlike")
+    @ApiOperationLog(description = "评论取消点赞")
+    public Response<Void> unlikeComment(@Validated @RequestBody UnLikeCommentReqDTO unLikeCommentReqDTO) {
+        return commentService.unlikeComment(unLikeCommentReqDTO);
     }
 }

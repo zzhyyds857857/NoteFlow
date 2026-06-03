@@ -63,6 +63,11 @@ public interface MQConstants {
     String TOPIC_NOTE_OPERATE = "NoteOperateTopic";
 
     /**
+     * Topic: 评论点赞数更新
+     */
+    String TOPIC_COMMENT_LIKE_OR_UNLIKE = "CommentLikeUnlikeTopic";
+
+    /**
      * Tag 标签：笔记发布
      */
     String TAG_NOTE_PUBLISH = "publishNote";
