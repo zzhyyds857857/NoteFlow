@@ -12,8 +12,14 @@ import com.zzh.framework.common.eumns.DeletedEnum;
 import com.zzh.framework.common.eumns.StatusEnum;
 import com.zzh.framework.common.exception.BizException;
 import com.zzh.framework.common.response.Response;
+import com.zzh.framework.common.util.DateUtils;
 import com.zzh.framework.common.util.JsonUtils;
+import com.zzh.framework.common.util.NumberUtils;
 import com.zzh.framework.common.util.ParamUtils;
+import com.zzh.xiaohashu.count.vo.FindUserCountsByIdRspVO;
+import com.zzh.xiaohashu.user.biz.model.dto.FindUserProfileReqDTO;
+import com.zzh.xiaohashu.user.biz.model.vo.FindUserProfileRspVO;
+import com.zzh.xiaohashu.user.biz.rpc.CountRpcService;
 import com.zzh.xiaohashu.user.biz.rpc.DistributedIdGeneratorRpcService;
 import com.zzh.xiaohashu.user.dto.req.*;
 import com.zzh.xiaohashu.user.biz.constant.RedisKeyConstants;
@@ -34,6 +40,8 @@ import com.zzh.xiaohashu.user.dto.resp.FindUserByPhoneRspVO;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.dao.DataAccessException;
+import org.springframework.data.redis.connection.RedisConnection;
 import org.springframework.data.redis.core.RedisOperations;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.SessionCallback;
@@ -50,6 +58,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
+
+import static com.alibaba.druid.sql.ast.DistributedByType.Random;
 
 @Service
 @Slf4j
@@ -68,6 +78,8 @@ public class UserServiceImpl implements UserService {
     private DistributedIdGeneratorRpcService distributedIdGeneratorRpcService;
     @Resource(name = "taskExecutor")
     private ThreadPoolTaskExecutor threadPoolTaskExecutor;
+    @Resource
+    private CountRpcService countRpcService;
 
     /**
      * 用户信息本地缓存
@@ -76,6 +88,15 @@ public class UserServiceImpl implements UserService {
             .initialCapacity(10000) // 设置初始容量为 10000 个条目
             .maximumSize(10000) // 设置缓存的最大容量为 10000 个条目
             .expireAfterWrite(1, TimeUnit.HOURS) // 设置缓存条目在写入后 1 小时过期
+            .build();
+
+    /**
+     * 用户主页信息本地缓存
+     */
+    private static final Cache<Long, FindUserProfileRspVO> PROFILE_LOCAL_CACHE = Caffeine.newBuilder()
+            .initialCapacity(10000) // 设置初始容量为 10000 个条目
+            .maximumSize(10000) // 设置缓存的最大容量为 10000 个条目
+            .expireAfterWrite(5, TimeUnit.MINUTES) // 设置缓存条目在写入后 5 分钟过期
             .build();
 
 
@@ -485,5 +506,118 @@ public class UserServiceImpl implements UserService {
             findUserByIdRspVOS.addAll(findUserByIdRspVOS2);
         }
         return Response.success(findUserByIdRspVOS);
+    }
+
+    /**
+     * 获取用户主页信息
+     *
+     * @param findUserProfileReqDTO
+     * @return
+     */
+    @Override
+    public Response<FindUserProfileRspVO> findUserProfile(FindUserProfileReqDTO findUserProfileReqDTO) {
+        // 要查询的用户 ID
+        Long userId = findUserProfileReqDTO.getUserId();
+
+        // 若入参中用户 ID 为空，则查询当前登录用户
+        if (Objects.isNull(userId)) {
+            userId = LoginUserContextHolder.getUserId();
+        }
+
+        // 1. 优先查本地缓存
+        FindUserProfileRspVO userProfileLocalCache = PROFILE_LOCAL_CACHE.getIfPresent(userId);
+        if (Objects.nonNull(userProfileLocalCache)) {
+            log.info("## 用户主页信息命中本地缓存: {}", JsonUtils.toJsonString(userProfileLocalCache));
+            return Response.success(userProfileLocalCache);
+        }
+
+        // 1. 优先查询 Redis 缓存
+        String userProfileRedisKey = RedisKeyConstants.buildUserProfileKey(userId);
+
+        String userProfileJson = (String) redisTemplate.opsForValue().get(userProfileRedisKey);
+
+        if (StringUtils.isNotBlank(userProfileJson)) {
+            FindUserProfileRspVO findUserProfileRspVO = JsonUtils.parseObject(userProfileJson, FindUserProfileRspVO.class);
+            return Response.success(findUserProfileRspVO);
+        }
+
+        // 2. 若 Redis 中无缓存，再查询数据库
+        LambdaQueryWrapper<UserDO> querywrapper = new LambdaQueryWrapper<>();
+        querywrapper.select(UserDO::getAvatar, UserDO::getNickname, UserDO::getXiaohashuId, UserDO::getSex, UserDO::getIntroduction)
+                .eq(UserDO::getId, userId);
+        UserDO userDO = userDOMapper.selectOne(querywrapper);
+
+        if (Objects.isNull(userDO)) {
+            throw new BizException(ResponseCodeEnum.USER_NOT_FOUND);
+        }
+
+        // 构建返参 VO
+        FindUserProfileRspVO findUserProfileRspVO = FindUserProfileRspVO.builder()
+                .userId(userDO.getId())
+                .avatar(userDO.getAvatar())
+                .nickname(userDO.getNickname())
+                .xiaohashuId(userDO.getXiaohashuId())
+                .sex(userDO.getSex())
+                .introduction(userDO.getIntroduction())
+                .build();
+
+        // 计算年龄
+        LocalDate birthday = userDO.getBirthday();
+        findUserProfileRspVO.setAge(Objects.isNull(birthday) ? 0 : DateUtils.calculateAge(birthday));
+
+
+        // RPC: Feign 调用计数服务
+        // 关注数、粉丝数、收藏与点赞总数；发布的笔记数，获得的点赞数、收藏数
+        FindUserCountsByIdRspVO findUserCountsByIdRspVO = countRpcService.findUserCountById(userId);
+
+        if (Objects.nonNull(findUserCountsByIdRspVO)) {
+            Long fansTotal = findUserCountsByIdRspVO.getFansTotal();
+            Long followingTotal = findUserCountsByIdRspVO.getFollowingTotal();
+            Long likeTotal = findUserCountsByIdRspVO.getLikeTotal();
+            Long collectTotal = findUserCountsByIdRspVO.getCollectTotal();
+            Long noteTotal = findUserCountsByIdRspVO.getNoteTotal();
+
+            findUserProfileRspVO.setFansTotal(NumberUtils.formatNumberString(fansTotal));
+            findUserProfileRspVO.setFollowingTotal(NumberUtils.formatNumberString(followingTotal));
+            findUserProfileRspVO.setLikeAndCollectTotal(NumberUtils.formatNumberString(likeTotal + collectTotal));
+            findUserProfileRspVO.setNoteTotal(NumberUtils.formatNumberString(noteTotal));
+            findUserProfileRspVO.setLikeTotal(NumberUtils.formatNumberString(likeTotal));
+            findUserProfileRspVO.setCollectTotal(NumberUtils.formatNumberString(collectTotal));
+        }
+
+        // 异步同步到 Redis 中
+        syncUserProfile2Redis(userProfileRedisKey, findUserProfileRspVO);
+        // 异步同步到本地缓存
+        syncUserProfile2LocalCache(userId, findUserProfileRspVO);
+
+        return Response.success(findUserProfileRspVO);
+    }
+
+    /**
+     * 异步同步到本地缓存
+     *
+     * @param userId
+     * @param findUserProfileRspVO
+     */
+    private void syncUserProfile2LocalCache(Long userId, FindUserProfileRspVO findUserProfileRspVO) {
+        threadPoolTaskExecutor.submit(() -> {
+            PROFILE_LOCAL_CACHE.put(userId, findUserProfileRspVO);
+        });
+    }
+
+    /**
+     * 异步同步到 Redis 中
+     *
+     * @param userProfileRedisKey
+     * @param findUserProfileRspVO
+     */
+    private void syncUserProfile2Redis(String userProfileRedisKey, FindUserProfileRspVO findUserProfileRspVO) {
+        threadPoolTaskExecutor.submit(() -> {
+            // 设置随机过期时间 (2小时以内)
+            long expireTime = 60*60 + RandomUtil.randomInt(60 * 60);
+
+            // 将 VO 转为 Json 字符串写入到 Redis 中
+            redisTemplate.opsForValue().set(userProfileRedisKey, JsonUtils.toJsonString(findUserProfileRspVO), expireTime, TimeUnit.SECONDS);
+        });
     }
 }

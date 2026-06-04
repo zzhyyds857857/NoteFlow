@@ -304,6 +304,12 @@
         <version>${revision}</version>
       </dependency>
 
+      <dependency>
+        <groupId>com.zzh</groupId>
+        <artifactId>xiaohashu-count-api</artifactId>
+        <version>${revision}</version>
+      </dependency>
+
 
       <!-- Caffeine 本地缓存 -->
       <dependency>

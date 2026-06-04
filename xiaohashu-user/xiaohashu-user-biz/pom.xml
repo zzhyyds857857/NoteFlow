@@ -134,6 +134,10 @@
             <artifactId>caffeine</artifactId>
         </dependency>
 
+        <dependency>
+            <groupId>com.zzh</groupId>
+            <artifactId>xiaohashu-count-api</artifactId>
+        </dependency>
 
     </dependencies>
 

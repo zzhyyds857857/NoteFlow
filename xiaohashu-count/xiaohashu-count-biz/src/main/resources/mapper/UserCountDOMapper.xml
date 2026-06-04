@@ -23,4 +23,9 @@
         values (#{userId}, #{count})
         on duplicate key update note_total = note_total + (#{count});-- 记录不存在时插入，存在时更新（累加）
     </insert>
+
+    <select id="selectByUserId" resultType="com.zzh.xiaohashu.count.biz.domain.dataobject.UserCountDO">
+        select id, user_id, fans_total, following_total, note_total, like_total, collect_total
+        from t_user_count where user_id = #{userId}
+    </select>
 </mapper>

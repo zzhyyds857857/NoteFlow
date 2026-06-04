@@ -133,6 +133,12 @@
             <artifactId>buffer-trigger</artifactId>
         </dependency>
 
+        <dependency>
+            <groupId>com.zzh</groupId>
+            <artifactId>xiaohashu-count-api</artifactId>
+        </dependency>
+
+
     </dependencies>
 
     <build>

@@ -1,0 +1,30 @@
+package com.zzh.xiaohashu.count.api;
+
+import com.zzh.framework.common.response.Response;
+import com.zzh.xiaohashu.count.constant.ApiConstants;
+import com.zzh.xiaohashu.count.dto.FindUserCountsByIdReqDTO;
+import com.zzh.xiaohashu.count.vo.FindUserCountsByIdRspVO;
+import org.springframework.cloud.openfeign.FeignClient;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+
+/**
+ * @author zzh
+ * @description Count Feign Api
+ * @date 2021/1/27
+ */
+@FeignClient(name = ApiConstants.SERVICE_NAME)
+public interface CountFeignApi {
+
+    String PREFIX = "/count";
+
+    /**
+     * 查询用户计数
+     *
+     * @param findUserCountsByIdReqDTO
+     * @return
+     */
+    @PostMapping(value = PREFIX + "/user/data")
+    Response<FindUserCountsByIdRspVO> findUserCount(@RequestBody FindUserCountsByIdReqDTO findUserCountsByIdReqDTO);
+
+}
