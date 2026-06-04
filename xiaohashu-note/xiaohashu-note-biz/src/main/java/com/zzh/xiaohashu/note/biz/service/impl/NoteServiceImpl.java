@@ -28,6 +28,7 @@ import com.zzh.xiaohashu.note.biz.model.dto.mq.CollectUnCollectNoteMqDTO;
 import com.zzh.xiaohashu.note.biz.model.dto.mq.LikeUnlikeNoteMqDTO;
 import com.zzh.xiaohashu.note.biz.model.dto.mq.NoteOperateMqDTO;
 import com.zzh.xiaohashu.note.biz.model.vo.FindNoteDetailRspVO;
+import com.zzh.xiaohashu.note.biz.model.vo.FindNoteIsLikedAndCollectedRspVO;
 import com.zzh.xiaohashu.note.biz.rpc.DistributedIdGeneratorRpcService;
 import com.zzh.xiaohashu.note.biz.rpc.KeyValueRpcService;
 import com.zzh.xiaohashu.note.biz.rpc.UserRpcService;
@@ -56,6 +57,8 @@ import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
+import static com.zzh.xiaohashu.note.biz.enums.NoteCollectLuaResultEnum.NOTE_COLLECTED;
+import static com.zzh.xiaohashu.note.biz.enums.NoteCollectLuaResultEnum.NOT_EXIST;
 import static com.zzh.xiaohashu.note.biz.enums.NoteUnCollectLuaResultEnum.NOTE_NOT_COLLECTED;
 
 @Service
@@ -1008,7 +1011,7 @@ public class NoteServiceImpl implements NoteService {
         result = redisTemplate.execute(script, Collections.singletonList(userNoteCollectZSetKey), noteId, DateUtils.localDateTime2Timestamp(now));
 
         // 若 ZSet 列表不存在，需要重新初始化
-        if(Objects.equals(result,NoteCollectLuaResultEnum.NOT_EXIST.getCode())){
+        if(Objects.equals(result, NOT_EXIST.getCode())){
             // 查询当前用户最新收藏的 300 篇笔记
             LambdaQueryWrapper<NoteCollectionDO> queryWrapper = new LambdaQueryWrapper<>();
             queryWrapper.select(NoteCollectionDO::getNoteId,NoteCollectionDO::getCreateTime)
@@ -1163,6 +1166,203 @@ public class NoteServiceImpl implements NoteService {
         });
 
         return Response.success();
+    }
+
+    /**
+     * 查询笔记是否被点赞和收藏的接口
+     * @param findNoteIsLikedAndCollectedReqDTO
+     * @return
+     */
+    @Override
+    public Response<FindNoteIsLikedAndCollectedRspVO> isLikedAndCollectedData(FindNoteIsLikedAndCollectedReqDTO findNoteIsLikedAndCollectedReqDTO) {
+        Long noteId = findNoteIsLikedAndCollectedReqDTO.getNoteId();
+
+        // 已登录的用户 ID
+        Long currUserId = LoginUserContextHolder.getUserId();
+
+        // 默认未点赞、未收藏
+        boolean isLiked = false;
+        boolean isCollected = false;
+
+        // 若当前用户已登录
+        if (Objects.nonNull((currUserId))) {
+            // 1. 校验是否点赞
+            isLiked = checkNoteIsLiked(noteId, currUserId);
+
+            // 2. 校验是否收藏
+            isCollected = checkNoteIsCollected(noteId, currUserId);
+        }
+
+        return Response.success(FindNoteIsLikedAndCollectedRspVO.builder()
+                .noteId(noteId)
+                .isLiked(isLiked)
+                .isCollected(isCollected)
+                .build());
+    }
+
+    /**
+     * 校验当前用户是否收藏笔记
+     * @param noteId
+     * @param currUserId
+     * @return
+     */
+    private boolean checkNoteIsCollected(Long noteId, Long currUserId) {
+        // 是否收藏
+        boolean isCollected = false;
+
+        // 布隆过滤器 Key
+        String bloomUserNoteCollectListKey = RedisKeyConstants.buildBloomUserNoteCollectListKey(currUserId);
+
+        DefaultRedisScript<Long> script = new DefaultRedisScript<>();
+        // Lua 脚本路径
+        script.setScriptSource(new ResourceScriptSource(new ClassPathResource("/lua/bloom_note_collect_only_check.lua")));
+        // 返回值类型
+        script.setResultType(Long.class);
+
+        // 执行 Lua 脚本，拿到返回结果
+        Long result = redisTemplate.execute(script, Collections.singletonList(bloomUserNoteCollectListKey), noteId);
+
+        NoteCollectLuaResultEnum noteCollectLuaResultEnum = NoteCollectLuaResultEnum.valueOf(result);
+
+        String userNoteCollectZSetKey = RedisKeyConstants.buildUserNoteCollectZSetKey(currUserId);
+
+        switch (noteCollectLuaResultEnum) {
+            // Redis 中布隆过滤器不存在
+            case NOT_EXIST -> {
+                // 从数据库中校验笔记是否被收藏，并异步初始化布隆过滤器，设置过期时间
+                LambdaQueryWrapper<NoteCollectionDO> queryWrapper = new LambdaQueryWrapper<>();
+                queryWrapper.eq(NoteCollectionDO::getUserId, currUserId)
+                        .eq(NoteCollectionDO::getNoteId, noteId)
+                        .eq(NoteCollectionDO::getStatus, 1)
+                        .last("limit 1");
+                Long count = noteCollectionDOMapper.selectCount(queryWrapper);
+
+                // 保底1天+随机秒数
+                long expireSeconds = 60 * 60 * 24 + RandomUtil.randomInt(60 * 60 * 24);
+
+                // 目标笔记已经被收藏
+                if (count > 0) {
+                    // 异步初始化布隆过滤器
+                    threadPoolTaskExecutor.submit(() -> {
+                        batchAddNoteCollect2BloomAndExpire(currUserId, expireSeconds, bloomUserNoteCollectListKey);
+                    });
+                    isCollected = true;
+                }
+                // 若目标笔记未被收藏，查询当前用户是否有收藏其他笔记，有则同步初始化布隆过滤器
+                batchAddNoteCollect2BloomAndExpire(currUserId, expireSeconds, bloomUserNoteCollectListKey);
+
+            }
+
+            // 目标笔记已经被收藏 (可能存在误判，需要进一步确认)
+            case NOTE_COLLECTED -> {
+
+                // 校验 ZSet 列表中是否包含被收藏的笔记ID
+                Double score = redisTemplate.opsForZSet().score(userNoteCollectZSetKey, noteId);
+
+                if (Objects.nonNull(score)) {
+                    isCollected = true;
+                }
+                // 若 Score 为空，则表示 ZSet 收藏列表中不存在，查询数据库校验
+                LambdaQueryWrapper<NoteCollectionDO> queryWrapper = new LambdaQueryWrapper<>();
+                queryWrapper.eq(NoteCollectionDO::getUserId, currUserId)
+                        .eq(NoteCollectionDO::getNoteId, noteId)
+                        .eq(NoteCollectionDO::getStatus, 1)
+                        .last("limit 1");
+                Long count = noteCollectionDOMapper.selectCount(queryWrapper);
+                if (count > 0) {
+                    // 数据库里面有收藏记录，所以 Redis 中 ZSet 已过期被删除，需要重新异步初始化 ZSet
+                    asynInitUserNoteCollectsZSet(currUserId, userNoteCollectZSetKey);
+                    isCollected = true;
+                }
+            }
+        }
+
+        return isCollected;
+    }
+
+    /**
+     * 校验当前用户是否点赞笔记
+     * @param noteId
+     * @param currUserId
+     * @return
+     */
+    private boolean checkNoteIsLiked(Long noteId, Long currUserId) {
+        // 是否点赞
+        boolean isLiked = false;
+
+        // 布隆过滤器 Key
+        String bloomUserNoteLikeListKey = RedisKeyConstants.buildBloomUserNoteLikeListKey(currUserId);
+
+        DefaultRedisScript<Long> script = new DefaultRedisScript<>();
+        // Lua 脚本路径
+        script.setScriptSource(new ResourceScriptSource(new ClassPathResource("/lua/bloom_note_like_only_check.lua")));
+        // 返回值类型
+        script.setResultType(Long.class);
+
+        // 执行 Lua 脚本，拿到返回结果
+        Long result = redisTemplate.execute(script, Collections.singletonList(bloomUserNoteLikeListKey), noteId);
+
+        NoteLikeLuaResultEnum noteLikeLuaResultEnum = NoteLikeLuaResultEnum.valueOf(result);
+
+        // 用户点赞列表 ZSet Key
+        String userNoteLikeZSetKey = RedisKeyConstants.buildUserNoteLikeZSetKey(currUserId);
+
+        switch (noteLikeLuaResultEnum) {
+            // Redis 中布隆过滤器不存在（因为正常点赞首先添加到布隆过滤器）
+            case NOT_EXIST -> {//说明肯定没点赞过
+                LambdaQueryWrapper<NoteLikeDO> queryWrapper = new LambdaQueryWrapper<>();
+                queryWrapper.eq(NoteLikeDO::getUserId, currUserId)
+                        .eq(NoteLikeDO::getNoteId, noteId)
+                        .eq(NoteLikeDO::getStatus, 1)
+                        .last("limit 1");
+                //查询数据库确认
+                Long count = noteLikeDOMapper.selectCount(queryWrapper);
+
+                // 保底1天+随机秒数
+                long expireSeconds = 60*60*24 + RandomUtil.randomInt(60*60*24);
+
+                // 目标笔记已经被点赞
+                if (count > 0) {
+                    // 数据库有记录，说明布隆过滤器过期了
+                    // 异步重新初始化布隆过滤器 不阻塞用户响应
+                    threadPoolTaskExecutor.submit(() ->
+                            batchAddNoteLike2BloomAndExpire(currUserId, expireSeconds, bloomUserNoteLikeListKey));
+                    isLiked = true;
+                }
+
+                // 若目标笔记未被点赞，查询当前用户是否有点赞其他笔记，有则同步初始化布隆过滤器
+                batchAddNoteLike2BloomAndExpire(currUserId, expireSeconds, bloomUserNoteLikeListKey);
+
+            }
+            // 目标笔记已经被点赞 (可能存在误判，需要进一步确认)布隆过滤器不支持删除取消点赞但还在
+            case NOTE_LIKED -> {//说明可能点赞过
+                // 校验 ZSet 列表中是否包含被点赞的笔记ID
+
+                // 获取指定 noteId 在 ZSet 中的分数
+                Double score = redisTemplate.opsForZSet().score(userNoteLikeZSetKey, noteId);
+                // 如果 score 不为 null，说明确实已点赞，抛出异常
+                if(Objects.nonNull(score)){
+                    isLiked = true;
+                }
+
+                // 若 Score 为空，则表示 ZSet 点赞列表中不存在 可能是布隆过滤器误判，实际未点赞
+                //查询数据库校验
+                LambdaQueryWrapper<NoteLikeDO> queryWrapper = new LambdaQueryWrapper<>();
+                queryWrapper.eq(NoteLikeDO::getUserId, currUserId)
+                        .eq(NoteLikeDO::getNoteId, noteId)
+                        .eq(NoteLikeDO::getStatus, 1)
+                        .last("limit 1");
+                Long count = noteLikeDOMapper.selectCount(queryWrapper);
+
+                if(count > 0) {
+                    // 数据库里面有点赞记录，而 Redis 中 ZSet 不存在，需要重新异步初始化 ZSet
+                    asynInitUserNoteLikesZSet(currUserId, userNoteLikeZSetKey);
+                    isLiked = true;
+                }
+            }
+        }
+
+        return isLiked;
     }
 
     /**

@@ -3,6 +3,7 @@ package com.zzh.xiaohashu.note.biz.service;
 import com.zzh.framework.common.response.Response;
 import com.zzh.xiaohashu.note.biz.model.dto.*;
 import com.zzh.xiaohashu.note.biz.model.vo.FindNoteDetailRspVO;
+import com.zzh.xiaohashu.note.biz.model.vo.FindNoteIsLikedAndCollectedRspVO;
 
 import java.util.concurrent.ExecutionException;
 
@@ -83,4 +84,11 @@ public interface NoteService {
      * @return
      */
     Response<Void> unCollectNote(UnCollectNoteReqDTO unCollectNoteReqDTO);
+
+    /**
+     * 获取是否点赞、收藏数据
+     * @param findNoteIsLikedAndCollectedReqDTO
+     * @return
+     */
+    Response<FindNoteIsLikedAndCollectedRspVO> isLikedAndCollectedData(FindNoteIsLikedAndCollectedReqDTO findNoteIsLikedAndCollectedReqDTO);
 }

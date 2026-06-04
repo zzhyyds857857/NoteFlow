@@ -36,7 +36,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
-@Component
 @Slf4j
 public class LikeUnlikeNoteConsumer  {
     @Value("${rocketmq.name-server}")

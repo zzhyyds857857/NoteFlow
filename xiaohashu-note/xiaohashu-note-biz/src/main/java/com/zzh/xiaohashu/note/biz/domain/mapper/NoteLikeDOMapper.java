@@ -36,4 +36,5 @@ public interface NoteLikeDOMapper extends BaseMapper<NoteLikeDO> {
      * @return
      */
     int batchInsertOrUpdate(@Param("noteLikeDOS") List<NoteLikeDO> noteLikeDOS);
+
 }
