@@ -17,6 +17,7 @@ import com.zzh.framework.common.util.JsonUtils;
 import com.zzh.framework.common.util.NumberUtils;
 import com.zzh.framework.common.util.ParamUtils;
 import com.zzh.xiaohashu.count.vo.FindUserCountsByIdRspVO;
+import com.zzh.xiaohashu.user.biz.constant.MQConstants;
 import com.zzh.xiaohashu.user.biz.model.dto.FindUserProfileReqDTO;
 import com.zzh.xiaohashu.user.biz.model.vo.FindUserProfileRspVO;
 import com.zzh.xiaohashu.user.biz.rpc.CountRpcService;
@@ -40,11 +41,16 @@ import com.zzh.xiaohashu.user.dto.resp.FindUserByPhoneRspVO;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.rocketmq.client.producer.SendCallback;
+import org.apache.rocketmq.client.producer.SendResult;
+import org.apache.rocketmq.spring.core.RocketMQTemplate;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.connection.RedisConnection;
 import org.springframework.data.redis.core.RedisOperations;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.SessionCallback;
+import org.springframework.messaging.Message;
+import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -52,10 +58,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
+import java.util.*;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
@@ -80,6 +83,8 @@ public class UserServiceImpl implements UserService {
     private ThreadPoolTaskExecutor threadPoolTaskExecutor;
     @Resource
     private CountRpcService countRpcService;
+    @Resource
+    private RocketMQTemplate rocketMQTemplate;
 
     /**
      * 用户信息本地缓存
@@ -108,9 +113,16 @@ public class UserServiceImpl implements UserService {
      */
     @Override
     public Response<?> updateUserInfo(UpdateUserInfoReqDTO updateUserInfoReqDTO) {
-        //从 ThreadLocal 获取用户 ID（由 Filter 从请求头设置）
-        Long userId = LoginUserContextHolder.getUserId();
-        
+        // 被更新的用户 ID
+        Long userId = updateUserInfoReqDTO.getUserId();
+        // 当前登录的用户 ID
+        Long loginUserId = LoginUserContextHolder.getUserId();
+
+        // 非号主本人，无法修改其个人信息
+        if (!Objects.equals(loginUserId, userId)) {
+            throw new BizException(ResponseCodeEnum.CANT_UPDATE_OTHER_USER_PROFILE);
+        }
+
         if (userId == null) {
             log.warn("用户未登录或 Gateway 未传递用户 ID");
             return Response.fail(ResponseCodeEnum.PARAM_NOT_VALID.getErrorMessage());
@@ -193,11 +205,58 @@ public class UserServiceImpl implements UserService {
         }
 
         if (needUpdate) {//true，执行更新
+
+            // 删除用户缓存
+            deleteUserRedisCache(userId);
+
             // 更新用户信息
             userDO.setUpdateTime(LocalDateTime.now());
             userDOMapper.updateById(userDO);
+
+            // 延时双删
+            sendDelayDeleteUserRedisCacheMQ(userId);
         }
         return Response.success();
+    }
+
+    /**
+     * 异步发送延时消息
+     *
+     * @param userId
+     */
+    private void sendDelayDeleteUserRedisCacheMQ(Long userId) {
+        Message<String> message = MessageBuilder.withPayload(String.valueOf(userId))
+                .build();
+
+        rocketMQTemplate.asyncSend(MQConstants.TOPIC_DELAY_DELETE_USER_REDIS_CACHE, message,
+                new SendCallback() {
+                    @Override
+                    public void onSuccess(SendResult sendResult) {
+                        log.info("## 延时删除 Redis 用户缓存消息发送成功...");
+                    }
+
+                    @Override
+                    public void onException(Throwable e) {
+                        log.error("## 延时删除 Redis 用户缓存消息发送失败...", e);
+                    }
+                },
+                3000, // 超时时间
+                1 // 延迟级别，1 表示延时 1s
+        );
+    }
+
+    /**
+     * 删除 Redis 中的用户缓存
+     *
+     * @param userId
+     */
+    private void deleteUserRedisCache(Long userId) {
+        // 构建 Redis Key
+        String userInfoRedisKey = RedisKeyConstants.buildUserInfoKey(userId);
+        String userProfileRedisKey = RedisKeyConstants.buildUserProfileKey(userId);
+
+        // 批量删除
+        redisTemplate.delete(Arrays.asList(userInfoRedisKey, userProfileRedisKey));
     }
 
     /**
@@ -402,6 +461,12 @@ public class UserServiceImpl implements UserService {
         return Response.success(findUserByIdRspVO);
     }
 
+    /**
+     * 根据用户 ID 集合查询用户信息
+     *
+     * @param findUsersByIdsReqDTO
+     * @return
+     */
     @Override
     public Response<List<FindUserByIdRspVO>> findByIds(FindUsersByIdsReqDTO findUsersByIdsReqDTO) {
         // 需要查询的用户 ID 集合
@@ -525,23 +590,30 @@ public class UserServiceImpl implements UserService {
         }
 
         // 1. 优先查本地缓存
-        FindUserProfileRspVO userProfileLocalCache = PROFILE_LOCAL_CACHE.getIfPresent(userId);
-        if (Objects.nonNull(userProfileLocalCache)) {
-            log.info("## 用户主页信息命中本地缓存: {}", JsonUtils.toJsonString(userProfileLocalCache));
-            return Response.success(userProfileLocalCache);
+        if(!Objects.equals(userId, LoginUserContextHolder.getUserId())){// 如果是用户本人查看自己的主页，则不走本地缓存（对本人保证实时性）
+            FindUserProfileRspVO userProfileLocalCache = PROFILE_LOCAL_CACHE.getIfPresent(userId);
+            if (Objects.nonNull(userProfileLocalCache)) {
+                log.info("## 用户主页信息命中本地缓存: {}", JsonUtils.toJsonString(userProfileLocalCache));
+                return Response.success(userProfileLocalCache);
+            }
         }
 
-        // 1. 优先查询 Redis 缓存
+        // 2. 优先查询缓存
         String userProfileRedisKey = RedisKeyConstants.buildUserProfileKey(userId);
 
         String userProfileJson = (String) redisTemplate.opsForValue().get(userProfileRedisKey);
 
         if (StringUtils.isNotBlank(userProfileJson)) {
             FindUserProfileRspVO findUserProfileRspVO = JsonUtils.parseObject(userProfileJson, FindUserProfileRspVO.class);
+            // 异步同步到本地缓存
+            syncUserProfile2LocalCache(userId, findUserProfileRspVO);
+            // 如果是博主本人查看，保证计数的实时性
+            authorGetActualCountData(userId, findUserProfileRspVO);
+
             return Response.success(findUserProfileRspVO);
         }
 
-        // 2. 若 Redis 中无缓存，再查询数据库
+        // 3. 若 Redis 中无缓存，再查询数据库
         LambdaQueryWrapper<UserDO> querywrapper = new LambdaQueryWrapper<>();
         querywrapper.select(UserDO::getAvatar, UserDO::getNickname, UserDO::getXiaohashuId, UserDO::getSex, UserDO::getIntroduction)
                 .eq(UserDO::getId, userId);
@@ -568,6 +640,36 @@ public class UserServiceImpl implements UserService {
 
         // RPC: Feign 调用计数服务
         // 关注数、粉丝数、收藏与点赞总数；发布的笔记数，获得的点赞数、收藏数
+        rpcCountServiceAndSetData(userId, findUserProfileRspVO);
+
+
+        // 异步同步到 Redis 中
+        syncUserProfile2Redis(userProfileRedisKey, findUserProfileRspVO);
+        // 异步同步到本地缓存
+        syncUserProfile2LocalCache(userId, findUserProfileRspVO);
+
+        return Response.success(findUserProfileRspVO);
+    }
+
+    /**
+     * 作者本人获取真实的计数数据（保证实时性）
+     *
+     * @param userId
+     * @param findUserProfileRspVO
+     */
+    private void authorGetActualCountData(Long userId, FindUserProfileRspVO findUserProfileRspVO) {
+        if (Objects.equals(userId, LoginUserContextHolder.getUserId())) { // 如果是博主本人
+            rpcCountServiceAndSetData(userId, findUserProfileRspVO);
+        }
+    }
+
+    /**
+     * Feign 调用计数服务, 并设置计数数据
+     *
+     * @param userId
+     * @param findUserProfileRspVO
+     */
+    private void rpcCountServiceAndSetData(Long userId, FindUserProfileRspVO findUserProfileRspVO) {
         FindUserCountsByIdRspVO findUserCountsByIdRspVO = countRpcService.findUserCountById(userId);
 
         if (Objects.nonNull(findUserCountsByIdRspVO)) {
@@ -584,13 +686,6 @@ public class UserServiceImpl implements UserService {
             findUserProfileRspVO.setLikeTotal(NumberUtils.formatNumberString(likeTotal));
             findUserProfileRspVO.setCollectTotal(NumberUtils.formatNumberString(collectTotal));
         }
-
-        // 异步同步到 Redis 中
-        syncUserProfile2Redis(userProfileRedisKey, findUserProfileRspVO);
-        // 异步同步到本地缓存
-        syncUserProfile2LocalCache(userId, findUserProfileRspVO);
-
-        return Response.success(findUserProfileRspVO);
     }
 
     /**

@@ -18,10 +18,19 @@ public class RedisKeyConstants {
     private static final String USER_ROLES_KEY_PREFIX = "user:roles:";
 
     /**
+     * 角色对应的权限集合 KEY 前缀
+     */
+    private static final String ROLE_PERMISSIONS_KEY_PREFIX = "role:permissions:";
+
+    /**
+     * 用户信息数据 KEY 前缀
+     */
+    private static final String USER_INFO_KEY_PREFIX = "user:info:";
+
+    /**
      * 用户主页信息数据 KEY 前缀
      */
     private static final String USER_PROFILE_KEY_PREFIX = "user:profile:";
-
 
     /**
      * 用户对应的角色集合 KEY
@@ -33,12 +42,6 @@ public class RedisKeyConstants {
     }
 
     /**
-     * 角色对应的权限集合 KEY 前缀
-     */
-    private static final String ROLE_PERMISSIONS_KEY_PREFIX = "role:permissions:";
-
-
-    /**
      * 构建角色对应的权限集合 KEY
      * @param roleKey
      * @return
@@ -47,15 +50,9 @@ public class RedisKeyConstants {
         return ROLE_PERMISSIONS_KEY_PREFIX + roleKey;
     }
 
-    /**
-     * 用户信息数据 KEY 前缀
-     */
-    private static final String USER_INFO_KEY_PREFIX = "user:info:";
-
-    // 省略...
 
     /**
-     * 构建角色对应的权限集合 KEY
+     * 构建用户信息对应的 KEY
      * @param userId
      * @return
      */

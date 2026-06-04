@@ -1,5 +1,6 @@
 package com.zzh.xiaohashu.user.biz.model.dto;
 
+import jakarta.validation.constraints.NotNull;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -13,6 +14,9 @@ import java.time.LocalDate;
 @NoArgsConstructor
 @Builder
 public class UpdateUserInfoReqDTO {
+
+    @NotNull(message = "用户 ID 不能为空")
+    private Long userId;
 
     /**
      * 头像

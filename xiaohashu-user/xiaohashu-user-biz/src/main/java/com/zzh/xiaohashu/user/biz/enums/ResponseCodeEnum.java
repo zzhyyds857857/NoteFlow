@@ -70,6 +70,7 @@ public enum ResponseCodeEnum implements BaseExceptionInterface {
     INTRODUCTION_VALID_FAIL("USER-20009", "个人简介请设置1-100个字符"),
     UPLOAD_AVATAR_FAIL("USER-20010", "头像上传失败"),
     UPLOAD_BACKGROUND_IMG_FAIL("USER-20011", "背景图上传失败"),
+    CANT_UPDATE_OTHER_USER_PROFILE("USER-20012", "无权限修改他人用户信息"),
     ;
 
     /**
