@@ -4,6 +4,7 @@ import com.zzh.framework.common.response.Response;
 import com.zzh.xiaohashu.note.biz.model.dto.*;
 import com.zzh.xiaohashu.note.biz.model.vo.FindNoteDetailRspVO;
 import com.zzh.xiaohashu.note.biz.model.vo.FindNoteIsLikedAndCollectedRspVO;
+import com.zzh.xiaohashu.note.biz.model.vo.FindPublishedNoteListRspVO;
 
 import java.util.concurrent.ExecutionException;
 
@@ -91,4 +92,11 @@ public interface NoteService {
      * @return
      */
     Response<FindNoteIsLikedAndCollectedRspVO> isLikedAndCollectedData(FindNoteIsLikedAndCollectedReqDTO findNoteIsLikedAndCollectedReqDTO);
+
+    /**
+     * 用户主页 - 查询已发布的笔记列表
+     * @param findPublishedNoteListReqDTO
+     * @return
+     */
+    Response<FindPublishedNoteListRspVO> findPublishedNoteList(FindPublishedNoteListReqDTO findPublishedNoteListReqDTO);
 }

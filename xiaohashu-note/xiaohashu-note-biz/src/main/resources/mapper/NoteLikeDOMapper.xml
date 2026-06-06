@@ -24,4 +24,13 @@
         order by create_time desc
         limit #{limit}
     </select>
+
+    <select id="selectByUserIdAndNoteIds" resultType="com.zzh.xiaohashu.note.biz.domain.dataobject.NoteLikeDO">
+        select note_id, user_id from t_note_like
+        where user_id = #{userId} and status = 1
+        and note_id in
+        <foreach collection="noteIds" item="noteId" open="(" separator="," close=")">
+            #{noteId}
+        </foreach>
+    </select>
 </mapper>

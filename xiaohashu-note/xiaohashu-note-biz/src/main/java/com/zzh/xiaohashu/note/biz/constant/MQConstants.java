@@ -38,6 +38,11 @@ public interface MQConstants {
     String TOPIC_COUNT_NOTE_COLLECT = "CountNoteCollectTopic";
 
     /**
+     * Topic 主题：延迟双删 Redis 已发布笔记列表缓存
+     */
+    String TOPIC_DELAY_DELETE_PUBLISHED_NOTE_LIST_REDIS_CACHE = "DelayDeletePublishedNoteListRedisCacheTopic";
+
+    /**
      * Tag 标签：点赞
      */
     String TAG_LIKE = "Like";

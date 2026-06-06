@@ -8,11 +8,14 @@ import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.google.common.base.Preconditions;
 import com.google.common.collect.Lists;
+import com.google.common.collect.Maps;
 import com.zzh.framework.biz.context.context.LoginUserContextHolder;
 import com.zzh.framework.common.exception.BizException;
 import com.zzh.framework.common.response.Response;
 import com.zzh.framework.common.util.DateUtils;
 import com.zzh.framework.common.util.JsonUtils;
+import com.zzh.framework.common.util.NumberUtils;
+import com.zzh.xiaohashu.count.vo.FindNoteCountsByIdRspVO;
 import com.zzh.xiaohashu.note.biz.constant.MQConstants;
 import com.zzh.xiaohashu.note.biz.constant.RedisKeyConstants;
 import com.zzh.xiaohashu.note.biz.domain.dataobject.NoteCollectionDO;
@@ -29,6 +32,9 @@ import com.zzh.xiaohashu.note.biz.model.dto.mq.LikeUnlikeNoteMqDTO;
 import com.zzh.xiaohashu.note.biz.model.dto.mq.NoteOperateMqDTO;
 import com.zzh.xiaohashu.note.biz.model.vo.FindNoteDetailRspVO;
 import com.zzh.xiaohashu.note.biz.model.vo.FindNoteIsLikedAndCollectedRspVO;
+import com.zzh.xiaohashu.note.biz.model.vo.FindPublishedNoteListRspVO;
+import com.zzh.xiaohashu.note.biz.model.vo.NoteItemRspVO;
+import com.zzh.xiaohashu.note.biz.rpc.CountRpcService;
 import com.zzh.xiaohashu.note.biz.rpc.DistributedIdGeneratorRpcService;
 import com.zzh.xiaohashu.note.biz.rpc.KeyValueRpcService;
 import com.zzh.xiaohashu.note.biz.rpc.UserRpcService;
@@ -55,7 +61,9 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 
 import static com.zzh.xiaohashu.note.biz.enums.NoteCollectLuaResultEnum.NOTE_COLLECTED;
 import static com.zzh.xiaohashu.note.biz.enums.NoteCollectLuaResultEnum.NOT_EXIST;
@@ -84,6 +92,8 @@ public class NoteServiceImpl implements NoteService {
     private NoteLikeDOMapper noteLikeDOMapper;
     @Resource
     private NoteCollectionDOMapper noteCollectionDOMapper;
+    @Resource
+    private CountRpcService countRpcService;
 
 
     /**
@@ -189,6 +199,11 @@ public class NoteServiceImpl implements NoteService {
                 .contentUuid(contentUuid)
                 .build();
 
+        // 删除个人主页 - 已发布笔记列表缓存
+        // TODO: 应采取灵活的策略，如果是大V, 应该直接更新缓存，而不是直接删除；普通用户则可直接删除
+        String publishedNoteListRedisKey = RedisKeyConstants.buildPublishedNoteListKey(creatorId);
+        redisTemplate.delete(publishedNoteListRedisKey);
+
         try {
             // 笔记入库存储
             noteDOMapper.insert(noteDO);
@@ -199,7 +214,11 @@ public class NoteServiceImpl implements NoteService {
             if (StringUtils.isNotBlank(contentUuid)) {
                 keyValueRpcService.deleteNoteContent(contentUuid);
             }
+            throw new BizException(ResponseCodeEnum.NOTE_PUBLISH_FAIL);
         }
+
+        // 延迟双删：发送延迟消息
+        sendDelayDeleteRedisPublishedNoteListCacheMQ(creatorId);
 
         // 发送 MQ
         // 构建消息体 DTO
@@ -229,6 +248,27 @@ public class NoteServiceImpl implements NoteService {
         });
 
         return Response.success();
+    }
+
+    private void sendDelayDeleteRedisPublishedNoteListCacheMQ(Long userId) {
+        Message<String> message = MessageBuilder.withPayload(String.valueOf(userId))
+                .build();
+
+        rocketMQTemplate.asyncSend(MQConstants.TOPIC_DELAY_DELETE_PUBLISHED_NOTE_LIST_REDIS_CACHE, message,
+                new SendCallback() {
+                    @Override
+                    public void onSuccess(SendResult sendResult) {
+                        log.info("## 延时删除 Redis 已发布笔记列表缓存消息发送成功...");
+                    }
+
+                    @Override
+                    public void onException(Throwable e) {
+                        log.error("## 延时删除 Redis 已发布笔记列表缓存消息发送失败...", e);
+                    }
+                },
+                3000, // 超时时间
+                1 // 延迟级别，1 表示延时 1s
+        );
     }
 
     @SneakyThrows
@@ -429,7 +469,7 @@ public class NoteServiceImpl implements NoteService {
         NoteDO noteDO = NoteDO.builder()
                 .id(noteId)
                 .title(updateNoteReqDTO.getTitle())
-                .isContentEmpty(StringUtils.isNotBlank(content))
+                .isContentEmpty(StringUtils.isBlank(content))
                 .topicId(topicId)
                 .topicName(topicName)
                 .type(type)
@@ -442,29 +482,10 @@ public class NoteServiceImpl implements NoteService {
 
         // 一致性保证：延迟双删策略
         // 异步发送延时消息
-        //构建消息对象将笔记 ID（Long 类型）转换为字符串作为消息体
-        Message<String> message = MessageBuilder.withPayload(String.valueOf(noteId)).build();
-        rocketMQTemplate.asyncSend(MQConstants.TOPIC_DELAY_DELETE_NOTE_REDIS_CACHE//异步发送 主题
-                ,message// 消息对象
-                ,new SendCallback() {// 发送结果的回调处理
-            @Override
-            public void onSuccess(SendResult sendResult) {//消息发送成功时触发
-                log.info("## 延时删除 Redis 笔记缓存消息发送成功...");
-            }
-
-            @Override
-            public void onException(Throwable throwable) {
-                log.error("## 延时删除 Redis 笔记缓存消息发送失败...", throwable);
-            }
-        },
-                3000, // 超时时间(毫秒)
-                1 // 延迟级别，1 表示延时 1s
-        );
+        sendDelayDeleteRedisNoteCacheMQ(Arrays.asList(noteId, currUserId));
 
 
         // 删除本地缓存
-        //LOCAL_CACHE.invalidate(noteId);
-
         rocketMQTemplate.syncSend(MQConstants.TOPIC_DELETE_NOTE_LOCAL_CACHE,noteId);//表示同步发送 MQ
         log.info("====> MQ：删除笔记本地缓存发送成功...");
 
@@ -499,6 +520,27 @@ public class NoteServiceImpl implements NoteService {
         return Response.success();
     }
 
+    private void sendDelayDeleteRedisNoteCacheMQ(List<Long> noteIdAndUserId) {
+        //构建消息对象将笔记 ID（Long 类型）转换为字符串作为消息体
+        Message<String> message = MessageBuilder.withPayload(JsonUtils.toJsonString(noteIdAndUserId)).build();
+        rocketMQTemplate.asyncSend(MQConstants.TOPIC_DELAY_DELETE_NOTE_REDIS_CACHE//异步发送 主题
+                ,message// 消息对象
+                ,new SendCallback() {// 发送结果的回调处理
+                    @Override
+                    public void onSuccess(SendResult sendResult) {//消息发送成功时触发
+                        log.info("## 延时删除 Redis 笔记缓存消息发送成功...");
+                    }
+
+                    @Override
+                    public void onException(Throwable throwable) {
+                        log.error("## 延时删除 Redis 笔记缓存消息发送失败...", throwable);
+                    }
+                },
+                3000, // 超时时间(毫秒)
+                1 // 延迟级别，1 表示延时 1s
+        );
+    }
+
     /**
      * 删除本地笔记缓存
      * @param noteId
@@ -527,6 +569,11 @@ public class NoteServiceImpl implements NoteService {
             throw new BizException(ResponseCodeEnum.NOTE_CANT_OPERATE);
         }
 
+        // 删除缓存
+        String noteDetailRedisKey = RedisKeyConstants.buildNoteDetailKey(noteId);
+        String publishedNoteListRedisKey = RedisKeyConstants.buildPublishedNoteListKey(currUserId);
+        redisTemplate.delete(Arrays.asList(noteDetailRedisKey, publishedNoteListRedisKey));
+
         // 逻辑删除
         NoteDO noteDO = NoteDO.builder()
                 .id(noteId)
@@ -536,14 +583,14 @@ public class NoteServiceImpl implements NoteService {
 
         int count = noteDOMapper.updateById(noteDO);
 
+        // 延迟双删
+        sendDelayDeleteRedisNoteCacheMQ(Arrays.asList(noteId, currUserId));
+
         // 若影响的行数为 0，则表示该笔记不存在
         if(count==0){
             throw new BizException(ResponseCodeEnum.NOTE_NOT_FOUND);
         }
 
-        // 删除缓存
-        String noteDetailKey = RedisKeyConstants.buildNoteDetailKey(noteId);
-        redisTemplate.delete(noteDetailKey);
 
         // 同步发送广播模式 MQ，将所有实例中的本地缓存都删除掉
         rocketMQTemplate.syncSend(MQConstants.TOPIC_DELETE_NOTE_LOCAL_CACHE, noteId);
@@ -1201,6 +1248,335 @@ public class NoteServiceImpl implements NoteService {
     }
 
     /**
+     * 用户主页 - 查询已发布的笔记列表
+     * @param findPublishedNoteListReqDTO
+     * @return
+     */
+    @Override
+    public Response<FindPublishedNoteListRspVO> findPublishedNoteList(FindPublishedNoteListReqDTO findPublishedNoteListReqDTO) {
+        // 目标用户ID
+        Long userId = findPublishedNoteListReqDTO.getUserId();
+        // 游标
+        Long cursor = findPublishedNoteListReqDTO.getCursor();
+
+        // 优先查询缓存
+        // 构建 Redis Key
+        String publishedNoteListRedisKey = RedisKeyConstants.buildPublishedNoteListKey(userId);
+        // 若游标为空，表示查询的是第一页
+        if(Objects.isNull(cursor)){
+            String publishedNoteListJson = redisTemplate.opsForValue().get(publishedNoteListRedisKey);
+            if(StringUtils.isNotBlank(publishedNoteListJson)){
+                try {
+                    log.info("## 已发布笔记列表命中了 Redis 缓存...");
+                    // Json 字符串转 VO 集合
+                    List<NoteItemRspVO> noteItemRspVOS = JsonUtils.parseList(publishedNoteListJson, NoteItemRspVO.class);
+                    // 按笔记 ID 降序，最新发布的笔记排最前面 sorted里(a, b) -> a.getNoteId().compareTo(b.getNoteId())等价于Comparator.comparing(NoteItemRspVO::getNoteId)
+                    List<NoteItemRspVO> sortedList = noteItemRspVOS.stream().sorted(Comparator.comparing(NoteItemRspVO::getNoteId).reversed()).toList();
+
+                    // 过滤出最早发布的笔记 ID，充当下一页的游标 min里(a, b) -> a.compareTo(b)而Long中的compareTo方法刚好就对应了a.compareTo(b)
+                    Optional<Long> earliestNoteId = noteItemRspVOS.stream().map(NoteItemRspVO::getNoteId).min(Long::compareTo);
+
+                    // 如果是博主本人，需要调用计数服务，获取最新的点赞数据
+                    getAndSetLatestLikeTotalIfAuthor(userId, sortedList);
+
+                    // 批量获取笔记的点赞状态
+                    batchGetAndSetNoteIsLiked(sortedList);
+
+                    FindPublishedNoteListRspVO findPublishedNoteListRspVO = FindPublishedNoteListRspVO.builder()
+                            .notes(sortedList)
+                            .nextCursor(earliestNoteId.orElse(null))
+                            .build();
+                    return Response.success(findPublishedNoteListRspVO);
+                } catch (Exception e) {
+                    log.error("", e);
+                }
+            }
+        }
+
+        // 缓存无，则查询数据库
+        List<NoteDO> noteDOS = noteDOMapper.selectPublishedNoteListByUserIdAndCursor(userId, cursor);
+
+        // 返参 VO
+        FindPublishedNoteListRspVO findPublishedNoteListRspVO = null;
+        if (CollUtil.isNotEmpty(noteDOS)) {
+            // DO 转 VO
+            List<NoteItemRspVO> noteVOS = noteDOS.stream()
+                    .map(noteDO -> {
+                        // 获取封面图片
+                        String cover = StringUtils.isNotBlank(noteDO.getImgUris()) ?
+                                StringUtils.split(noteDO.getImgUris(), ",")[0] : null;
+
+                        NoteItemRspVO noteItemRspVO = NoteItemRspVO.builder()
+                                .noteId(noteDO.getId())
+                                .type(noteDO.getType())
+                                .creatorId(noteDO.getCreatorId())
+                                .cover(cover)
+                                .videoUri(noteDO.getVideoUri())
+                                .title(noteDO.getTitle())
+                                .isLiked(false)// 默认为未点赞状态
+                                .build();
+                        return noteItemRspVO;
+                    }).toList();
+
+
+            //  多线程异步工具类 同时异步并行调用 2 个远程服务
+            CompletableFuture<FindUserByIdRspVO> userFuture = CompletableFuture.supplyAsync(() -> {//开启一个有返回值的异步任务 用自定义线程池
+                // 从笔记里拿发布者 ID
+                Optional<Long> creatorIdOptional = noteDOS.stream().map(NoteDO::getCreatorId).findAny();//Optional包装类，用来防止空指针 里面可能有值，也可能没有
+                // Feign 调用用户服务，获取博主的用户头像、昵称
+                return userRpcService.findById(creatorIdOptional.get());
+            }, threadPoolTaskExecutor);
+
+            CompletableFuture<List<FindNoteCountsByIdRspVO>> noteCountFuture = CompletableFuture.supplyAsync(() -> {
+                // 拿所有笔记 ID
+                List<Long> noteIds = noteDOS.stream().map(NoteDO::getId).toList();
+                // Feign 调用计数服务，批量获取笔记点赞数
+                return countRpcService.findByNoteIds(noteIds);
+            }, threadPoolTaskExecutor);
+
+            // 等待所有任务完成，并合并结果
+            CompletableFuture.allOf(userFuture, noteCountFuture).join();
+
+            try {
+                // 获取 Future 返回结果
+                FindUserByIdRspVO findUserByIdRspVO = userFuture.get();
+                List<FindNoteCountsByIdRspVO> findNoteCountsByIdRspVOS = noteCountFuture.get();
+
+                if (Objects.nonNull(findUserByIdRspVO)) {
+                    // 循环 VO 集合，分别设置头像、昵称
+                    noteVOS.forEach(noteItemRspVO -> {
+                        noteItemRspVO.setAvatar(findUserByIdRspVO.getAvatar());// 拿到用户信息
+                        noteItemRspVO.setNickname(findUserByIdRspVO.getNickName());// 拿到点赞数
+                    });
+                }
+
+                // 设置笔记的点赞量
+                setVOListLikeTotal(noteVOS, findNoteCountsByIdRspVOS);
+
+            } catch (Exception e) {
+                log.error("## 并发调用错误: ", e);
+            }
+
+
+            // 过滤出最早发布的笔记 ID，充当下一页的游标
+            Optional<Long> earliestNoteId = noteDOS.stream().map(NoteDO::getId).min(Long::compareTo);
+
+            // 构建返回结果：笔记列表 + 下一页游标（最早的ID = 下一页开始位置）
+            findPublishedNoteListRspVO = FindPublishedNoteListRspVO.builder()
+                    .notes(noteVOS)
+                    .nextCursor(earliestNoteId.orElse(null))
+                    .build();
+
+            // 同步第一页已发布笔记到 Redis
+            if (Objects.isNull(cursor)) {
+                syncFirstPagePublishedNoteList2Redis(noteVOS, publishedNoteListRedisKey);
+            }
+        }
+
+        return Response.success(findPublishedNoteListRspVO);
+    }
+
+    /**
+     * 批量获取笔记的点赞状态
+     * @param noteItemRspVOS
+     */
+    private void batchGetAndSetNoteIsLiked(List<NoteItemRspVO> noteItemRspVOS) {
+        // 当前登录用户的 ID
+        Long loginUserId = LoginUserContextHolder.getUserId();
+
+        // 若用户未登录，直接返回，所有笔记默认为未点赞
+        if (Objects.isNull(loginUserId)) {
+            return;
+        }
+
+        // 提取所有需要获取点赞状态的笔记 ID
+        List<Long> noteIds = noteItemRspVOS.stream().map(NoteItemRspVO::getNoteId).toList();
+
+        if (CollUtil.isEmpty(noteIds)) {
+            return;
+        }
+
+        // 构建 布隆过滤器 Key
+        String bloomUserNoteLikeListKey = RedisKeyConstants.buildBloomUserNoteLikeListKey(loginUserId);
+        DefaultRedisScript<List> script = new DefaultRedisScript<>();
+        // Lua 脚本路径
+        script.setScriptSource(new ResourceScriptSource(new ClassPathResource("/lua/bloom_batch_get_note_liked.lua")));
+        // 返回值类型
+        script.setResultType(List.class);
+        // 执行 Lua 脚本，拿到返回结果
+        List<Long> results = redisTemplate.execute(script, Collections.singletonList(bloomUserNoteLikeListKey), noteIds.toArray());
+
+        if (CollUtil.isEmpty(results)) {
+            log.error("## 批量查询笔记点赞状态返回结果为空");
+            return;
+        }
+
+        // 若 Redis 中缓存不存在，下标 0 存放的标识为 -1
+        Long firstResult = results.get(0);
+
+        // 若 布隆过滤器 不存在
+        if (Objects.equals(firstResult, NoteLikeLuaResultEnum.NOT_EXIST.getCode())) {
+            // 从数据库查询 已经点赞记录
+            List<NoteLikeDO> noteLikeDOS = noteLikeDOMapper.selectByUserIdAndNoteIds(loginUserId, noteIds);
+
+            // DO 转 Map，key 为笔记 ID
+            Map<Long, NoteLikeDO> noteLikeDOMap = Maps.newHashMap();
+            if (CollUtil.isNotEmpty(noteLikeDOS)) {
+                noteLikeDOMap = noteLikeDOS.stream()
+                        .collect(Collectors.toMap(NoteLikeDO::getNoteId, noteLikeDO -> noteLikeDO));
+            }
+
+            // 需要获取点赞状态的笔记 查询到已经有点赞记录 则设置每篇笔记的点赞状态
+            Map<Long, NoteLikeDO> finalNoteLikeDOMap = noteLikeDOMap;
+            noteItemRspVOS.forEach(noteItemRspVO -> {
+                Long currNoteId = noteItemRspVO.getNoteId();
+                if (finalNoteLikeDOMap.containsKey(currNoteId)) {
+                    noteItemRspVO.setIsLiked(true);
+                }
+            });
+
+            // 异步初始化布隆过滤器
+            threadPoolTaskExecutor.submit(() -> {
+                // 保底1天 + 随机秒数
+                long expireSeconds = 60 * 60 * 24 + RandomUtil.randomInt(60 * 60 * 24);
+                batchAddNoteLike2BloomAndExpire(loginUserId, expireSeconds, bloomUserNoteLikeListKey);
+            });
+
+            return;
+        }
+
+        // 布隆过滤器存在，根据返回结果设置点赞状态
+        // results[0] 是布隆过滤器存在标识（此时为 NOTE_LIKED 或其他非 -1 的值）
+        // results[1] ~ results[n] 对应每篇笔记的点赞状态：1 表示可能已点赞，0 表示一定未点赞
+        Map<Long, Boolean> noteLikeStatusMap = Maps.newHashMap();
+        List<Long> needDbCheckNoteIds = Lists.newArrayList();
+
+        // 遍历每一个笔记的点赞状态
+        for (int i = 1; i < results.size(); i++) {
+            Long noteId = noteIds.get(i - 1);
+            Long status = results.get(i);
+
+            if (status == 1) {
+                // 布隆过滤器判断可能已点赞，需要进一步确认
+                needDbCheckNoteIds.add(noteId);
+                // 先标记为"待确认"（先用布隆结果）
+                noteLikeStatusMap.put(noteId, true);
+            } else {
+                // 布隆过滤器判断一定未点赞（绝对正确）
+                noteLikeStatusMap.put(noteId, false);
+            }
+        }
+
+        // 对于布隆过滤器判断"可能已点赞"的笔记，需要去 ZSet 和数据库做二次确认
+        if (CollUtil.isNotEmpty(needDbCheckNoteIds)) {
+            // 用户点赞列表 ZSet Key
+            String userNoteLikeZSetKey = RedisKeyConstants.buildUserNoteLikeZSetKey(loginUserId);
+
+            // 批量获取 ZSet 中的分数
+            List<Double> scores = redisTemplate.opsForZSet()
+                    .score(userNoteLikeZSetKey, needDbCheckNoteIds.toArray());
+
+            // 记录 ZSet 中不存在的笔记 ID（需要查数据库）
+            List<Long> notInZSetNoteIds = Lists.newArrayList();
+
+            for (int i = 0; i < needDbCheckNoteIds.size(); i++) {
+                Long noteId = needDbCheckNoteIds.get(i);
+                Double score = (scores != null && i < scores.size()) ? scores.get(i) : null;
+
+                if (score != null) {
+                    // ZSet 中存在，确认已点赞
+                    noteLikeStatusMap.put(noteId, true);
+                } else {
+                    // ZSet 中不存在，需要查数据库
+                    notInZSetNoteIds.add(noteId);
+                    // 暂时标记为未点赞
+                    noteLikeStatusMap.put(noteId, false);
+                }
+            }
+
+            // 对 ZSet 中不存在的笔记，查数据库最终确认
+            if (CollUtil.isNotEmpty(notInZSetNoteIds)) {
+                List<NoteLikeDO> dbNoteLikeDOS = noteLikeDOMapper.selectByUserIdAndNoteIds(loginUserId, notInZSetNoteIds);
+
+                if (CollUtil.isNotEmpty(dbNoteLikeDOS)) {
+                    Set<Long> dbLikedNoteIds = dbNoteLikeDOS.stream()
+                            .map(NoteLikeDO::getNoteId)
+                            .collect(Collectors.toSet());
+
+                    // 更新点赞状态
+                    dbLikedNoteIds.forEach(noteId -> noteLikeStatusMap.put(noteId, true));
+
+                    // 数据库有记录但 ZSet 中没有，说明 ZSet 可能过期，异步重新初始化 ZSet
+                    threadPoolTaskExecutor.submit(() -> {
+                        asynInitUserNoteLikesZSet(loginUserId, userNoteLikeZSetKey);
+                    });
+                }
+            }
+        }
+
+        // 最终设置每篇笔记的点赞状态
+        noteItemRspVOS.forEach(noteItemRspVO -> {
+            Long currNoteId = noteItemRspVO.getNoteId();
+            Boolean isLiked = noteLikeStatusMap.getOrDefault(currNoteId, false);
+            noteItemRspVO.setIsLiked(isLiked);
+        });
+    }
+
+
+
+    /**
+     * 如果是博主本人，需要调用计数服务，获取最新的点赞数据
+     * @param userId
+     * @param sortedList
+     */
+    private void getAndSetLatestLikeTotalIfAuthor(Long userId, List<NoteItemRspVO> sortedList) {
+        Long loginUserId = LoginUserContextHolder.getUserId();
+        if(Objects.nonNull(loginUserId)&&Objects.equals(loginUserId, userId)){
+            List<Long> noteIds = sortedList.stream().map(NoteItemRspVO::getNoteId).toList();
+            List<FindNoteCountsByIdRspVO> findNoteCountsByIdRspVOS = countRpcService.findByNoteIds(noteIds);
+
+            setVOListLikeTotal(sortedList, findNoteCountsByIdRspVOS);
+        }
+    }
+
+    /**
+     * 设置 VO 集合中每篇笔记的点赞量
+     * @param noteItemRspVOS
+     * @param findNoteCountsByIdRspVOS
+     */
+    private void setVOListLikeTotal(List<NoteItemRspVO> noteItemRspVOS, List<FindNoteCountsByIdRspVO> findNoteCountsByIdRspVOS) {
+        if(CollUtil.isNotEmpty(findNoteCountsByIdRspVOS)){
+            // DTO 集合转 Map
+            Map<Long, FindNoteCountsByIdRspVO> noteIdAndVOMap = findNoteCountsByIdRspVOS.stream()
+                    .collect(Collectors.toMap(FindNoteCountsByIdRspVO::getNoteId, dto -> dto));
+
+            // 循环设置 VO 集合，设置每篇笔记的点赞量
+            noteItemRspVOS.forEach(noteItemRspVO -> {
+                Long currNoteId = noteItemRspVO.getNoteId();
+                FindNoteCountsByIdRspVO findNoteCountsByIdRspDTO = noteIdAndVOMap.get(currNoteId);
+                noteItemRspVO.setLikeTotal((Objects.nonNull(findNoteCountsByIdRspDTO) && Objects.nonNull(findNoteCountsByIdRspDTO.getLikeTotal())) ?
+                        NumberUtils.formatNumberString(findNoteCountsByIdRspDTO.getLikeTotal()) : "0");
+            });
+        }
+    }
+
+    /**
+     * 同步第一页已发布笔记到 Redis
+     * @param noteVOS
+     * @param publishedNoteListRedisKey
+     */
+    private void syncFirstPagePublishedNoteList2Redis(List<NoteItemRspVO> noteVOS, String publishedNoteListRedisKey) {
+        if (CollUtil.isEmpty(noteVOS)) return;
+        // 异步同步缓存
+        threadPoolTaskExecutor.submit(() -> {
+            // 过期时间，一小时以内（保底30分钟+随机秒数）
+            long expireSeconds = 60*30 + RandomUtil.randomInt(60*30);
+            redisTemplate.opsForValue()
+                    .set(publishedNoteListRedisKey, JsonUtils.toJsonString(noteVOS), expireSeconds, TimeUnit.SECONDS);
+        });
+    }
+
+    /**
      * 校验当前用户是否收藏笔记
      * @param noteId
      * @param currUserId
@@ -1555,12 +1931,12 @@ public class NoteServiceImpl implements NoteService {
                         .eq(NoteDO::getId, noteId)
                         .eq(NoteDO::getStatus, NoteStatusEnum.NORMAL.getCode());
                 NoteDO noteDO = noteDOMapper.selectOne(queryWrapper);
-                Long creatorId = noteDO.getCreatorId();
-
                 // 若数据库中也不存在，提示用户
-                if(Objects.isNull(creatorId)){
+                if (Objects.isNull(noteDO) || Objects.isNull(noteDO.getCreatorId())) {
                     throw new BizException(ResponseCodeEnum.NOTE_NOT_FOUND);
                 }
+                Long creatorId = noteDO.getCreatorId();
+
 
                 // 若数据库中存在，异步同步一下缓存
                 threadPoolTaskExecutor.submit(() -> {

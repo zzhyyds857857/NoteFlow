@@ -13,9 +13,19 @@
         values (#{noteId}, #{count})
         on duplicate key update collect_total = collect_total + (#{count});
     </insert>
+
     <insert id="insertOrUpdateCommentTotalByNoteId">
         insert into t_note_count(note_id, comment_total)
         values (#{noteId}, #{count})
         on duplicate key update comment_total = comment_total + (#{count});
     </insert>
+
+    <select id="selectByNoteIds" resultType="com.zzh.xiaohashu.count.biz.domain.dataobject.NoteCountDO">
+        select note_id, like_total, collect_total, comment_total
+        from t_note_count
+        where note_id in
+        <foreach collection="noteIds" item="noteId" open="(" separator="," close=")">
+            #{noteId}
+        </foreach>
+    </select>
 </mapper>

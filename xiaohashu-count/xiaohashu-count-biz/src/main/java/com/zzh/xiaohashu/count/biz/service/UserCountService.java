@@ -17,4 +17,5 @@ public interface UserCountService {
      * @return
      */
     Response<FindUserCountsByIdRspVO> findUserCountData(FindUserCountsByIdReqDTO findUserCountsByIdReqDTO);
+
 }

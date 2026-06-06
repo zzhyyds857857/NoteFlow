@@ -5,6 +5,7 @@ import com.zzh.framework.common.response.Response;
 import com.zzh.xiaohashu.note.biz.model.dto.*;
 import com.zzh.xiaohashu.note.biz.model.vo.FindNoteDetailRspVO;
 import com.zzh.xiaohashu.note.biz.model.vo.FindNoteIsLikedAndCollectedRspVO;
+import com.zzh.xiaohashu.note.biz.model.vo.FindPublishedNoteListRspVO;
 import com.zzh.xiaohashu.note.biz.service.NoteService;
 import jakarta.annotation.Resource;
 import lombok.SneakyThrows;
@@ -86,5 +87,11 @@ public class NoteController {
     @ApiOperationLog(description = "获取当前用户是否点赞、收藏数据")
     public Response<FindNoteIsLikedAndCollectedRspVO> isLikedAndCollectedData(@Validated @RequestBody FindNoteIsLikedAndCollectedReqDTO findNoteIsLikedAndCollectedReqDTO) {
         return noteService.isLikedAndCollectedData(findNoteIsLikedAndCollectedReqDTO);
+    }
+
+    @PostMapping(value = "/published/list")
+    @ApiOperationLog(description = "用户主页 - 已发布笔记列表")
+    public Response<FindPublishedNoteListRspVO> findPublishedNoteList(@Validated @RequestBody FindPublishedNoteListReqDTO findPublishedNoteListReqDTO) {
+        return noteService.findPublishedNoteList(findPublishedNoteListReqDTO);
     }
 }

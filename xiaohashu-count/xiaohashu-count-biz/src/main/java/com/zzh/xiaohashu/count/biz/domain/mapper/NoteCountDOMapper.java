@@ -4,6 +4,8 @@ import com.zzh.xiaohashu.count.biz.domain.dataobject.NoteCountDO;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import org.apache.ibatis.annotations.Param;
 
+import java.util.List;
+
 /**
  * <p>
  * 笔记计数表 Mapper 接口
@@ -37,4 +39,10 @@ public interface NoteCountDOMapper extends BaseMapper<NoteCountDO> {
      */
     int insertOrUpdateCommentTotalByNoteId(@Param("count") int count, @Param("noteId") Long noteId);
 
+    /**
+     * 根据笔记 ID 批量查询
+     * @param noteIds
+     * @return
+     */
+    List<NoteCountDO> selectByNoteIds(@Param("noteIds") List<Long> noteIds);
 }
