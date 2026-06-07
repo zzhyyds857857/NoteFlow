@@ -2,6 +2,7 @@ package com.zzh.xiaohashu.count.biz.service.impl;
 
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.RandomUtil;
+import com.alibaba.csp.sentinel.annotation.SentinelResource;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.zzh.framework.common.response.Response;

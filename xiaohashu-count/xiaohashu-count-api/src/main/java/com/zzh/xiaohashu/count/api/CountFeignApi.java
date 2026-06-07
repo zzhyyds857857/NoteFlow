@@ -4,6 +4,7 @@ import com.zzh.framework.common.response.Response;
 import com.zzh.xiaohashu.count.constant.ApiConstants;
 import com.zzh.xiaohashu.count.dto.FindNoteCountsByIdsReqDTO;
 import com.zzh.xiaohashu.count.dto.FindUserCountsByIdReqDTO;
+import com.zzh.xiaohashu.count.fallback.CountFeignApiFallback;
 import com.zzh.xiaohashu.count.vo.FindNoteCountsByIdRspVO;
 import com.zzh.xiaohashu.count.vo.FindUserCountsByIdRspVO;
 import org.springframework.cloud.openfeign.FeignClient;
@@ -17,7 +18,7 @@ import java.util.List;
  * @description Count Feign Api
  * @date 2021/1/27
  */
-@FeignClient(name = ApiConstants.SERVICE_NAME)
+@FeignClient(name = ApiConstants.SERVICE_NAME, fallback = CountFeignApiFallback.class)//指定降级处理类
 public interface CountFeignApi {
 
     String PREFIX = "/count";
