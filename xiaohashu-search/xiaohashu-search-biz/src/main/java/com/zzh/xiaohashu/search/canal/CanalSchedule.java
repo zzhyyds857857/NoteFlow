@@ -141,13 +141,13 @@ public class CanalSchedule implements Runnable {//实现 Runnable = 定义一个
             case INSERT -> syncNoteIndex(noteId); // 记录新增事件
             case UPDATE -> { // 记录更新事件
                 Integer status = Integer.parseInt(columnMap.get("status").toString());
-                Integer visable = Integer.parseInt(columnMap.get("visable").toString());
+                Integer visible = Integer.parseInt(columnMap.get("visible").toString());
                 if(Objects.equals(status, NoteStatusEnum.NORMAL.getCode())
-                        &&Objects.equals(visable, NoteVisibleEnum.PUBLIC.getCode())){
+                        &&Objects.equals(visible, NoteVisibleEnum.PUBLIC.getCode())){
                     syncNoteIndex(noteId);
-                } else if (Objects.equals(status, NoteStatusEnum.DELETED)
+                } else if (Objects.equals(status, NoteStatusEnum.DELETED.getCode())
                         ||Objects.equals(status, NoteStatusEnum.DOWNED.getCode())
-                        ||Objects.equals(visable, NoteVisibleEnum.PRIVATE.getCode())) {
+                        ||Objects.equals(visible, NoteVisibleEnum.PRIVATE.getCode())) {
                     // 删除笔记文档
                     deleteNoteDocument(String.valueOf(noteId));
                 }

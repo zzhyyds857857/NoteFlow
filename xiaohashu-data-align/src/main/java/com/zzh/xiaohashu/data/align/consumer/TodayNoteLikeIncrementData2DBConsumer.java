@@ -38,8 +38,6 @@ public class TodayNoteLikeIncrementData2DBConsumer implements RocketMQListener<S
     @Resource
     private RedisTemplate<String, Object> redisTemplate;
     @Resource
-    private TransactionTemplate transactionTemplate;
-    @Resource
     private InsertMapper insertRecordMapper;
 
     @Value("${table.shards}")

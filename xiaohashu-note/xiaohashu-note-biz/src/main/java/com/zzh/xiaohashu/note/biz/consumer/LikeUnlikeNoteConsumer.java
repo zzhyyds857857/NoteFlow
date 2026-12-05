@@ -37,6 +37,7 @@ import java.util.Objects;
 import java.util.stream.Collectors;
 
 @Slf4j
+@Component
 public class LikeUnlikeNoteConsumer  {
     @Value("${rocketmq.name-server}")
     private String namesrvAddr;

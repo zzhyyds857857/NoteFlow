@@ -101,7 +101,7 @@ public class CountFansConsumer implements RocketMQListener<String> {
             // 若存在才会更新
             // (因为缓存设有过期时间，考虑到过期后，缓存会被删除，这里需要判断一下，存在才会去更新，而初始化工作放在查询计数来做)
             if (isExists) {
-                redisTemplate.opsForHash().put(key, RedisKeyConstants.FIELD_FANS_TOTAL, v);
+                redisTemplate.opsForHash().increment(key, RedisKeyConstants.FIELD_FANS_TOTAL, v);
             }
         });
         Message<String> message = MessageBuilder.withPayload(JsonUtils.toJsonString(countMap)).build();
