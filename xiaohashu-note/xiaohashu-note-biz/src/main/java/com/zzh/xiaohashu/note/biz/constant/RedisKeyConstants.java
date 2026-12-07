@@ -12,6 +12,11 @@ public class RedisKeyConstants {
     public static final String BLOOM_USER_NOTE_LIKE_LIST_KEY = "bloom:note:likes:";
 
     /**
+     * Roaring Bitmap：用户笔记点赞（压测对比用）
+     */
+    public static final String R_BITMAP_USER_NOTE_LIKE_LIST_KEY = "rbitmap:note:likes:";
+
+    /**
      * 用户笔记点赞列表 ZSet 前缀
      */
     public static final String USER_NOTE_LIKE_ZSET_KEY = "user:note:likes:";
@@ -48,6 +53,13 @@ public class RedisKeyConstants {
      */
     public static String buildBloomUserNoteLikeListKey(Long userId) {
         return BLOOM_USER_NOTE_LIKE_LIST_KEY + userId;
+    }
+
+    /**
+     * 构建 Roaring Bitmap：用户笔记点赞 KEY
+     */
+    public static String buildRBitmapUserNoteLikeListKey(Long userId) {
+        return R_BITMAP_USER_NOTE_LIKE_LIST_KEY + userId;
     }
 
     /**

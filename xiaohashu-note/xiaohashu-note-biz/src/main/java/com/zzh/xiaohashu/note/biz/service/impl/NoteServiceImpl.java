@@ -42,6 +42,7 @@ import com.zzh.xiaohashu.note.biz.rpc.UserRpcService;
 import com.zzh.xiaohashu.note.biz.service.NoteService;
 import com.zzh.xiaohashu.user.dto.resp.FindUserByIdRspVO;
 import jakarta.annotation.Resource;
+import org.springframework.beans.factory.annotation.Value;
 import lombok.SneakyThrows;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
@@ -106,6 +107,43 @@ public class NoteServiceImpl implements NoteService {
             .maximumSize(10000) // 设置缓存的最大容量为 10000 个条目
             .expireAfterWrite(1, TimeUnit.HOURS) // 设置缓存条目在写入后 1 小时过期
             .build();
+
+    /**
+     * 缓存模式开关（压测用，配置项：xiaohashu.note.cache-mode）
+     * none   - 不读不写缓存，每次请求都走数据库        （A 组：基准）
+     * redis  - 只走 Redis，本地缓存不参与              （B 组：分布式缓存）
+     * level2 - Caffeine + Redis 两级缓存（默认）      （C 组：两级缓存）
+     */
+    private static final String CACHE_MODE_NONE = "none";
+    private static final String CACHE_MODE_REDIS = "redis";
+    private static final String CACHE_MODE_LEVEL2 = "level2";
+
+    @Value("${xiaohashu.note.cache-mode:level2}")
+    private String cacheMode;
+
+    /**
+     * 查询方式开关（压测用，配置项：xiaohashu.note.parallel）
+     * true  - CompletableFuture 并行调用用户服务、KV 服务（默认）
+     * false - 串行：先查用户，再查正文（对照基准）
+     */
+    @Value("${xiaohashu.note.parallel:true}")
+    private boolean parallelQuery;
+
+    /**
+     * 点赞状态校验方案（压测对比用，配置项：xiaohashu.note.like-check）
+     * bloom  - Redis Bloom 过滤器（项目原方案，默认）
+     * bitmap - Redis Roaring Bitmap（教程方案，64 位位图）
+     */
+    @Value("${xiaohashu.note.like-check:bloom}")
+    private String likeCheck;
+
+    /**
+     * 点赞落库方式（压测对比用，配置项：xiaohashu.note.like-mode）
+     * async - 写 Redis + 发送 MQ 异步落库（默认）
+     * sync  - 请求内同步写 MySQL，不经过 MQ（对照基准）
+     */
+    @Value("${xiaohashu.note.like-mode:async}")
+    private String likeMode;
 
     
     @Override
@@ -290,31 +328,39 @@ public class NoteServiceImpl implements NoteService {
         // 当前登录用户
         Long userId = LoginUserContextHolder.getUserId();
 
-        // 先从本地缓存中查询
-        String findNoteDetailRspVOStrLocalCache = LOCAL_CACHE.getIfPresent(noteId);
-        if(StringUtils.isNotBlank(findNoteDetailRspVOStrLocalCache)){
-            FindNoteDetailRspVO findNoteDetailRspVO = JsonUtils.parseObject(findNoteDetailRspVOStrLocalCache, FindNoteDetailRspVO.class);
-            log.info("==> 命中了本地缓存；{}", findNoteDetailRspVOStrLocalCache);
-            // 可见性校验
-            checkNoteVisibleFromVO(userId, findNoteDetailRspVO);
-            return Response.success(findNoteDetailRspVO);
+        // 压测开关：决定本次请求走哪层缓存
+        boolean useLocalCache = CACHE_MODE_LEVEL2.equalsIgnoreCase(cacheMode);
+        boolean useRedisCache = useLocalCache || CACHE_MODE_REDIS.equalsIgnoreCase(cacheMode);
+
+        // 先从本地缓存中查询（仅 C 组）
+        if (useLocalCache) {
+            String findNoteDetailRspVOStrLocalCache = LOCAL_CACHE.getIfPresent(noteId);
+            if (StringUtils.isNotBlank(findNoteDetailRspVOStrLocalCache)) {
+                FindNoteDetailRspVO findNoteDetailRspVO = JsonUtils.parseObject(findNoteDetailRspVOStrLocalCache, FindNoteDetailRspVO.class);
+                log.info("==> 命中了本地缓存；{}", findNoteDetailRspVOStrLocalCache);
+                // 可见性校验
+                checkNoteVisibleFromVO(userId, findNoteDetailRspVO);
+                return Response.success(findNoteDetailRspVO);
+            }
         }
 
-        // 从 Redis 缓存中获取
+        // 从 Redis 缓存中获取（B、C 组）
         String noteDetailRedisKey = RedisKeyConstants.buildNoteDetailKey(noteId);
-        String noteDetailJson= (String) redisTemplate.opsForValue().get(noteDetailRedisKey);
+        if (useRedisCache) {
+            String noteDetailJson = (String) redisTemplate.opsForValue().get(noteDetailRedisKey);
 
-        // 若缓存中有该笔记的数据，则直接返回
-        if(StringUtils.isNotBlank(noteDetailJson)){
-            FindNoteDetailRspVO findNoteDetailRspVO = JsonUtils.parseObject(noteDetailJson, FindNoteDetailRspVO.class);
-            // 异步线程中将用户信息存入本地缓存
-            threadPoolTaskExecutor.submit(()->{
-                // 写入本地缓存
-                LOCAL_CACHE.put(noteId, Objects.isNull(findNoteDetailRspVO)?"null":JsonUtils.toJsonString(findNoteDetailRspVO));
-            });
-            // 可见性校验
-            checkNoteVisibleFromVO(userId, findNoteDetailRspVO);
-            return Response.success(findNoteDetailRspVO);
+            // 若缓存中有该笔记的数据，则直接返回
+            if (StringUtils.isNotBlank(noteDetailJson)) {
+                FindNoteDetailRspVO findNoteDetailRspVO = JsonUtils.parseObject(noteDetailJson, FindNoteDetailRspVO.class);
+                // 异步线程中将笔记详情回填本地缓存（仅 C 组）
+                if (useLocalCache) {
+                    threadPoolTaskExecutor.submit(() -> LOCAL_CACHE.put(noteId,
+                            Objects.isNull(findNoteDetailRspVO) ? "null" : JsonUtils.toJsonString(findNoteDetailRspVO)));
+                }
+                // 可见性校验
+                checkNoteVisibleFromVO(userId, findNoteDetailRspVO);
+                return Response.success(findNoteDetailRspVO);
+            }
         }
 
         // 若 Redis 缓存中获取不到，则走数据库查询
@@ -326,12 +372,14 @@ public class NoteServiceImpl implements NoteService {
 
         // 若该笔记不存在，则抛出业务异常
         if (Objects.isNull(noteDO)) {
-            threadPoolTaskExecutor.execute(() -> {
-                // 防止缓存穿透，将空数据存入 Redis 缓存 (过期时间不宜设置过长)
-                // 保底1分钟 + 随机秒数
-                long expireSeconds = 60 + RandomUtil.randomInt(60);
-                redisTemplate.opsForValue().set(noteDetailRedisKey, "null", expireSeconds, TimeUnit.SECONDS);
-            });
+            if (useRedisCache) {
+                threadPoolTaskExecutor.execute(() -> {
+                    // 防止缓存穿透，将空数据存入 Redis 缓存 (过期时间不宜设置过长)
+                    // 保底1分钟 + 随机秒数
+                    long expireSeconds = 60 + RandomUtil.randomInt(60);
+                    redisTemplate.opsForValue().set(noteDetailRedisKey, "null", expireSeconds, TimeUnit.SECONDS);
+                });
+            }
             throw new BizException(ResponseCodeEnum.NOTE_NOT_FOUND);
         }
 
@@ -341,71 +389,49 @@ public class NoteServiceImpl implements NoteService {
         // 可见性校验
         checkNoteVisible(visible, userId, noteDO.getCreatorId());
 
-        // 并发查询优化
-        // RPC: 调用用户服务
+        // 查询方式开关：并行 / 串行（压测对照用）
         // 笔记创建者 ID
         Long creatorId = noteDO.getCreatorId();
-        // RPC: 异步调用用户服务，获取笔记创建者信息
-        CompletableFuture<FindUserByIdRspVO> userResultFuture = CompletableFuture.supplyAsync(//异步执行一个有返回值的任务
-                () -> userRpcService.findById(creatorId), threadPoolTaskExecutor);//指定自定义的线程池执行
+        // 笔记正文是否非空
+        boolean hasContent = Objects.equals(noteDO.getIsContentEmpty(), Boolean.FALSE);
 
+        FindNoteDetailRspVO findNoteDetailRspVO;
+        if (parallelQuery) {
+            // RPC: 异步调用用户服务，获取笔记创建者信息
+            CompletableFuture<FindUserByIdRspVO> userResultFuture = CompletableFuture.supplyAsync(
+                    () -> userRpcService.findById(creatorId), threadPoolTaskExecutor);
 
-        // RPC: 异步调用 KV 存储服务，获取笔记内容
-        CompletableFuture<String> contentResultFuture = CompletableFuture.completedFuture(null);//创建一个已经完成的 CompletableFuture，直接返回null
-        if(Objects.equals(noteDO.getIsContentEmpty(), Boolean.FALSE)){
-            contentResultFuture= CompletableFuture.supplyAsync(() ->
-                    keyValueRpcService.findNoteContent(noteDO.getContentUuid()), threadPoolTaskExecutor
-            );
+            // RPC: 异步调用 KV 存储服务，获取笔记内容
+            CompletableFuture<String> contentResultFuture = CompletableFuture.completedFuture(null);
+            if (hasContent) {
+                contentResultFuture = CompletableFuture.supplyAsync(
+                        () -> keyValueRpcService.findNoteContent(noteDO.getContentUuid()), threadPoolTaskExecutor);
+            }
+            CompletableFuture<String> finalContentResultFuture = contentResultFuture;
+
+            // 等待两个任务都完成后，合并结果
+            findNoteDetailRspVO = CompletableFuture
+                    .allOf(userResultFuture, contentResultFuture)
+                    .thenApply(s -> buildNoteDetailRspVO(noteDO,
+                            userResultFuture.join(), finalContentResultFuture.join()))
+                    .get();
+        } else {
+            // 串行：先查用户信息，再查笔记正文，两次 RPC 首尾相接
+            FindUserByIdRspVO findUserByIdRspVO = userRpcService.findById(creatorId);
+            String content = hasContent ? keyValueRpcService.findNoteContent(noteDO.getContentUuid()) : null;
+            findNoteDetailRspVO = buildNoteDetailRspVO(noteDO, findUserByIdRspVO, content);
         }
-        CompletableFuture<String> finalContentResultFuture = contentResultFuture;
-        // 等待两个任务都完成后，合并结果
-        CompletableFuture<FindNoteDetailRspVO> resultFuture = CompletableFuture
-                .allOf(userResultFuture, contentResultFuture)//等待一组 CompletableFuture 全部完成。它返回一个新的 CompletableFuture
-                .thenApply(s -> {
-                    //一旦 allOf() 中的 CompletableFuture 都完成了，就可以使用 .thenApply() 方法来处理结果
-                    FindUserByIdRspVO findUserByIdRspVO = userResultFuture.join();//阻塞等待 CompletableFuture 完成并获取结果
-                    String content = finalContentResultFuture.join();
-                    // 笔记类型
-                    Integer noteType = noteDO.getType();
-                    // 图文笔记图片链接(字符串)
-                    String imgUrisStr = noteDO.getImgUris();
-                    // 图文笔记图片链接(集合)
-                    List<String> imgUris = null;
-                    // 如果查询的是图文笔记，需要将图片链接的逗号分隔开，转换成集合
-                    if (Objects.equals(noteType, NoteTypeEnum.IMAGE_TEXT.getCode()) && StringUtils.isNotBlank(imgUrisStr)) {
-                        imgUris = List.of(imgUrisStr.split(","));
-                    }
-
-                    // 构建返参 VO 实体类
-                    return FindNoteDetailRspVO.builder()
-                            .id(noteDO.getId())
-                            .type(noteDO.getType())
-                            .title(noteDO.getTitle())
-                            .content(content)
-                            .imgUris(imgUris)
-                            .topicId(noteDO.getTopicId())
-                            .topicName(noteDO.getTopicName())
-                            .creatorId(noteDO.getCreatorId())
-                            .creatorName(findUserByIdRspVO.getNickName())
-                            .avatar(findUserByIdRspVO.getAvatar())
-                            .videoUri(noteDO.getVideoUri())
-                            .updateTime(noteDO.getUpdateTime())
-                            .visible(noteDO.getVisible())
-                            .build();
-                });
 
 
-        // 获取拼装后的 FindNoteDetailRspVO
-        FindNoteDetailRspVO findNoteDetailRspVO = resultFuture.get();//阻塞等待 CompletableFuture 完成并获取结果
-
-
-        // 异步线程中将笔记详情存入 Redis
-        threadPoolTaskExecutor.submit(() -> {
-            String noteDetailJson1 = JsonUtils.toJsonString(findNoteDetailRspVO);
-            // 过期时间（保底1天 + 随机秒数，将缓存过期时间打散，防止同一时间大量缓存失效，导致数据库压力太大）
-            long expireSeconds = 60*60*24 + RandomUtil.randomInt(60*60*24);
-            redisTemplate.opsForValue().set(noteDetailRedisKey, noteDetailJson1, expireSeconds, TimeUnit.SECONDS);
-        });
+        // 异步线程中将笔记详情存入 Redis（B、C 组）
+        if (useRedisCache) {
+            threadPoolTaskExecutor.submit(() -> {
+                String noteDetailJson1 = JsonUtils.toJsonString(findNoteDetailRspVO);
+                // 过期时间（保底1天 + 随机秒数，将缓存过期时间打散，防止同一时间大量缓存失效，导致数据库压力太大）
+                long expireSeconds = 60*60*24 + RandomUtil.randomInt(60*60*24);
+                redisTemplate.opsForValue().set(noteDetailRedisKey, noteDetailJson1, expireSeconds, TimeUnit.SECONDS);
+            });
+        }
 
         return Response.success(findNoteDetailRspVO);
     }
@@ -737,17 +763,17 @@ public class NoteServiceImpl implements NoteService {
         // 2. 布隆过滤器快速判断是否已点赞
         // 当前登录用户ID
         Long userId = LoginUserContextHolder.getUserId();
-        // 布隆过滤器 Key
-        String bloomUserNoteLikeListKey = RedisKeyConstants.buildBloomUserNoteLikeListKey(userId);
+        // 点赞状态过滤器 Key（Bloom / Roaring Bitmap 由配置 like-check 决定）
+        String userNoteLikeFilterKey = buildUserNoteLikeFilterKey(userId);
 
         DefaultRedisScript<Long>script=new DefaultRedisScript<>();
         // Lua 脚本路径
-        script.setScriptSource(new ResourceScriptSource(new ClassPathResource("/lua/bloom_note_like_check.lua")));
+        script.setScriptSource(new ResourceScriptSource(new ClassPathResource(likeCheckLuaPath())));
         // 返回值类型
         script.setResultType(Long.class);
 
         // 执行 Lua 脚本，拿到返回结果
-        Long result = redisTemplate.execute(script, Collections.singletonList(bloomUserNoteLikeListKey), noteId);
+        Long result = redisTemplate.execute(script, Collections.singletonList(userNoteLikeFilterKey), noteId);
         NoteLikeLuaResultEnum noteLikeLuaResultEnum = NoteLikeLuaResultEnum.valueOf(result);
 
         // 用户点赞列表 ZSet Key
@@ -773,18 +799,18 @@ public class NoteServiceImpl implements NoteService {
                     // 数据库有记录，说明布隆过滤器过期了
                     // 异步重新初始化布隆过滤器 不阻塞用户响应
                     threadPoolTaskExecutor.submit(() ->
-                            batchAddNoteLike2BloomAndExpire(userId, expireSeconds, bloomUserNoteLikeListKey));
+                            batchAddNoteLike2FilterAndExpire(userId, expireSeconds, userNoteLikeFilterKey));
                     throw new BizException(ResponseCodeEnum.NOTE_ALREADY_LIKED);
                 }
 
                 // 若目标笔记未被点赞，查询当前用户是否有点赞其他笔记，有则同步初始化布隆过滤器
-                batchAddNoteLike2BloomAndExpire(userId, expireSeconds, bloomUserNoteLikeListKey);
+                batchAddNoteLike2FilterAndExpire(userId, expireSeconds, userNoteLikeFilterKey);
 
                 // 若数据库中也没有目标笔记点赞记录，说明该用户还未点赞过目标笔记
                 // 直接加入布隆过滤器 依赖上一步的结果 必须等初始化完成
-                script.setScriptSource(new ResourceScriptSource(new ClassPathResource("/lua/bloom_add_note_like_and_expire.lua")));
+                script.setScriptSource(new ResourceScriptSource(new ClassPathResource(likeAddLuaPath())));
                 script.setResultType(Long.class);
-                redisTemplate.execute(script, Collections.singletonList(bloomUserNoteLikeListKey), noteId, expireSeconds);
+                redisTemplate.execute(script, Collections.singletonList(userNoteLikeFilterKey), noteId, expireSeconds);
 
             }
             // 目标笔记已经被点赞 (可能存在误判，需要进一步确认)布隆过滤器不支持删除取消点赞但还在
@@ -854,7 +880,19 @@ public class NoteServiceImpl implements NoteService {
                 redisTemplate.execute(script2, Collections.singletonList(userNoteLikeZSetKey), luaArgs.toArray());
             }
         }
-        // 4. 发送 MQ, 将点赞数据落库
+        // 4. 落库：sync 模式在请求内直接写 MySQL；async 模式交给 MQ（默认）
+        if (useSyncWrite()) {
+            NoteLikeDO noteLikeDO = NoteLikeDO.builder()
+                    .userId(userId)
+                    .noteId(noteId)
+                    .createTime(now)
+                    .status(1)
+                    .build();
+            noteLikeDOMapper.batchInsertOrUpdate(Lists.newArrayList(noteLikeDO));
+            return Response.success();
+        }
+
+        // 发送 MQ, 将点赞数据落库
         LikeUnlikeNoteMqDTO likeUnlikeNoteMqDTO = LikeUnlikeNoteMqDTO.builder()
                 .userId(userId)
                 .noteId(noteId)
@@ -899,14 +937,14 @@ public class NoteServiceImpl implements NoteService {
         // 2. 校验笔记是否被点赞过
         Long userId = LoginUserContextHolder.getUserId();
 
-        // 布隆过滤器 Key
-        String bloomUserNoteLikeListKey = RedisKeyConstants.buildBloomUserNoteLikeListKey(userId);
+        // 点赞状态过滤器 Key（Bloom / Roaring Bitmap 由配置 like-check 决定）
+        String userNoteLikeFilterKey = buildUserNoteLikeFilterKey(userId);
 
         DefaultRedisScript<Long> script = new DefaultRedisScript<>();
-        script.setScriptSource(new ResourceScriptSource(new ClassPathResource("/lua/bloom_note_unlike_check.lua")));
+        script.setScriptSource(new ResourceScriptSource(new ClassPathResource(unlikeCheckLuaPath())));
         // 返回值类型
         script.setResultType(Long.class);
-        Long result = redisTemplate.execute(script, Collections.singletonList(bloomUserNoteLikeListKey), noteId);
+        Long result = redisTemplate.execute(script, Collections.singletonList(userNoteLikeFilterKey), noteId);
 
         NoteUnlikeLuaResultEnum noteUnlikeLuaResultEnum = NoteUnlikeLuaResultEnum.valueOf(result);
 
@@ -917,7 +955,7 @@ public class NoteServiceImpl implements NoteService {
             threadPoolTaskExecutor.submit(() -> {
                 // 保底1天+随机秒数
                 long expireSeconds = 60*60*24 + RandomUtil.randomInt(60*60*24);
-                batchAddNoteLike2BloomAndExpire(userId, expireSeconds, bloomUserNoteLikeListKey);
+                batchAddNoteLike2FilterAndExpire(userId, expireSeconds, userNoteLikeFilterKey);
             });
 
             // 从数据库中校验目标笔记是否被点赞
@@ -938,7 +976,19 @@ public class NoteServiceImpl implements NoteService {
         String userNoteLikeZSetKey = RedisKeyConstants.buildUserNoteLikeZSetKey(userId);
         redisTemplate.opsForZSet().remove(userNoteLikeZSetKey, noteId);
 
-        // 4. 发送 MQ, 数据更新落库
+        // 4. 落库：sync 模式在请求内直接写 MySQL；async 模式交给 MQ（默认）
+        if (useSyncWrite()) {
+            NoteLikeDO noteLikeDO = NoteLikeDO.builder()
+                    .userId(userId)
+                    .noteId(noteId)
+                    .createTime(LocalDateTime.now())
+                    .status(0)
+                    .build();
+            noteLikeDOMapper.batchInsertOrUpdate(Lists.newArrayList(noteLikeDO));
+            return Response.success();
+        }
+
+        // 发送 MQ, 数据更新落库
         // 构建消息体 DTO
         LikeUnlikeNoteMqDTO likeUnlikeNoteMqDTO = LikeUnlikeNoteMqDTO.builder()
                 .userId(userId)
@@ -1888,7 +1938,11 @@ public class NoteServiceImpl implements NoteService {
      * @param expireSeconds
      * @param bloomUserNoteLikeListKey
      */
-    private void batchAddNoteLike2BloomAndExpire(Long userId, long expireSeconds, String bloomUserNoteLikeListKey) {
+    private void batchAddNoteLike2BloomAndExpire(Long userId, long expireSeconds, String filterKey) {
+        batchAddNoteLike2BloomAndExpire(userId, expireSeconds, filterKey, "/lua/bloom_batch_add_note_like_and_expire.lua");
+    }
+
+    private void batchAddNoteLike2BloomAndExpire(Long userId, long expireSeconds, String filterKey, String luaPath) {
             try {
                 // 全量同步一下，并设置过期时间
                 LambdaQueryWrapper<NoteLikeDO> queryWrapper = new LambdaQueryWrapper<>();
@@ -1900,7 +1954,7 @@ public class NoteServiceImpl implements NoteService {
                 if (CollUtil.isNotEmpty(noteLikeDOS)) {
                     DefaultRedisScript<Long> script = new DefaultRedisScript<>();
                     // Lua 脚本路径
-                    script.setScriptSource(new ResourceScriptSource(new ClassPathResource("/lua/bloom_batch_add_note_like_and_expire.lua")));
+                    script.setScriptSource(new ResourceScriptSource(new ClassPathResource(luaPath)));
                     // 返回值类型
                     script.setResultType(Long.class);
 
@@ -1908,7 +1962,7 @@ public class NoteServiceImpl implements NoteService {
                     List<Object> luaArgs = Lists.newArrayList();
                     noteLikeDOS.forEach(noteLikeDO -> luaArgs.add(noteLikeDO.getNoteId())); // 将每个点赞的笔记 ID 传入
                     luaArgs.add(expireSeconds);  // 最后一个参数是过期时间（秒）
-                    redisTemplate.execute(script, Collections.singletonList(bloomUserNoteLikeListKey), luaArgs.toArray());
+                    redisTemplate.execute(script, Collections.singletonList(filterKey), luaArgs.toArray());
                 }
             } catch (Exception e) {
                 log.error("## 异步初始化布隆过滤器异常: ", e);
@@ -1964,6 +2018,78 @@ public class NoteServiceImpl implements NoteService {
      * @param userId
      * @param findNoteDetailRspVO
      */
+    /**
+     * 组装笔记详情返参
+     */
+    private FindNoteDetailRspVO buildNoteDetailRspVO(NoteDO noteDO, FindUserByIdRspVO findUserByIdRspVO, String content) {
+        // 笔记类型
+        Integer noteType = noteDO.getType();
+        // 图文笔记图片链接(字符串)
+        String imgUrisStr = noteDO.getImgUris();
+        // 图文笔记图片链接(集合)
+        List<String> imgUris = null;
+        // 如果查询的是图文笔记，需要将图片链接的逗号分隔开，转换成集合
+        if (Objects.equals(noteType, NoteTypeEnum.IMAGE_TEXT.getCode()) && StringUtils.isNotBlank(imgUrisStr)) {
+            imgUris = List.of(imgUrisStr.split(","));
+        }
+
+        // 构建返参 VO 实体类
+        return FindNoteDetailRspVO.builder()
+                .id(noteDO.getId())
+                .type(noteDO.getType())
+                .title(noteDO.getTitle())
+                .content(content)
+                .imgUris(imgUris)
+                .topicId(noteDO.getTopicId())
+                .topicName(noteDO.getTopicName())
+                .creatorId(noteDO.getCreatorId())
+                .creatorName(findUserByIdRspVO.getNickName())
+                .avatar(findUserByIdRspVO.getAvatar())
+                .videoUri(noteDO.getVideoUri())
+                .updateTime(noteDO.getUpdateTime())
+                .visible(noteDO.getVisible())
+                .build();
+    }
+
+    /** 当前是否使用 Roaring Bitmap 校验点赞状态 */
+    private boolean useBitmap() {
+        return "bitmap".equalsIgnoreCase(likeCheck);
+    }
+
+    /** 当前是否同步落库（压测对照） */
+    private boolean useSyncWrite() {
+        return "sync".equalsIgnoreCase(likeMode);
+    }
+
+    /** 点赞状态过滤器的 Key（按用户维度） */
+    private String buildUserNoteLikeFilterKey(Long userId) {
+        return useBitmap() ? RedisKeyConstants.buildRBitmapUserNoteLikeListKey(userId)
+                           : RedisKeyConstants.buildBloomUserNoteLikeListKey(userId);
+    }
+
+    /** 点赞校验 Lua 脚本路径 */
+    private String likeCheckLuaPath() {
+        return useBitmap() ? "/lua/rbitmap_note_like_check.lua" : "/lua/bloom_note_like_check.lua";
+    }
+
+    /** 取消点赞校验 Lua 脚本路径 */
+    private String unlikeCheckLuaPath() {
+        return useBitmap() ? "/lua/rbitmap_note_unlike_check.lua" : "/lua/bloom_note_unlike_check.lua";
+    }
+
+    /** 点赞写入 Lua 脚本路径 */
+    private String likeAddLuaPath() {
+        return useBitmap() ? "/lua/rbitmap_add_note_like_and_expire.lua" : "/lua/bloom_add_note_like_and_expire.lua";
+    }
+
+    /**
+     * 批量初始化点赞状态过滤器（Bloom / Roaring Bitmap 通用，两个 Lua 的参数形态一致）
+     */
+    private void batchAddNoteLike2FilterAndExpire(Long userId, long expireSeconds, String filterKey) {
+        batchAddNoteLike2BloomAndExpire(userId, expireSeconds, filterKey,
+                useBitmap() ? "/lua/rbitmap_batch_add_note_like_and_expire.lua" : "/lua/bloom_batch_add_note_like_and_expire.lua");
+    }
+
     private void checkNoteVisibleFromVO(Long userId, FindNoteDetailRspVO findNoteDetailRspVO) {
         if(Objects.nonNull(findNoteDetailRspVO)){
             Integer visible = findNoteDetailRspVO.getVisible();

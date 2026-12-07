@@ -4,6 +4,9 @@ import cn.hutool.core.collection.CollUtil;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.google.common.collect.Lists;
 import com.google.common.util.concurrent.RateLimiter;
+import com.alibaba.cloud.nacos.NacosConfigManager;
+import com.alibaba.nacos.api.config.ConfigService;
+import com.alibaba.nacos.api.config.listener.AbstractListener;
 import com.zzh.framework.common.util.JsonUtils;
 import com.zzh.xiaohashu.note.biz.constant.MQConstants;
 import com.zzh.xiaohashu.note.biz.domain.dataobject.NoteLikeDO;
@@ -26,11 +29,13 @@ import org.apache.rocketmq.common.message.Message;
 import org.apache.rocketmq.common.protocol.heartbeat.MessageModel;
 import org.apache.rocketmq.spring.core.RocketMQTemplate;
 import org.springframework.beans.factory.annotation.Value;
+import org.yaml.snakeyaml.Yaml;
 import org.springframework.context.annotation.Bean;
 import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -43,15 +48,32 @@ public class LikeUnlikeNoteConsumer  {
     private String namesrvAddr;
     @Resource
     private NoteLikeDOMapper noteLikeDOMapper;
-    @Resource
-    private RocketMQTemplate rocketMQTemplate;
 
-    // 每秒创建 5000 个令牌
-    private RateLimiter rateLimiter = RateLimiter.create(5000);
+    /** 每秒令牌数（配置项，可在 Nacos 动态调整） */
+    @Value("${xiaohashu.note.consumer.rate-limit:5000}")
+    private int rateLimit;
+
+    /** 令牌申请粒度：batch=每批 1 个（教程现状）/ per-message=每条 1 个 / off=关闭限流 */
+    @Value("${xiaohashu.note.consumer.rate-limit-mode:batch}")
+    private String rateLimitMode;
+
+    /** 单批最大消费条数 */
+    @Value("${xiaohashu.note.consumer.batch-size:30}")
+    private int batchSize;
+
+    /** 拉取间隔（毫秒），0 表示不限制。这是当前消费吞吐的真正瓶颈 */
+    @Value("${xiaohashu.note.consumer.pull-interval:1000}")
+    private int pullInterval;
+
+    @Resource
+    private NacosConfigManager nacosConfigManager;
+
+    /** 令牌桶（启动后按配置初始化，可被 Nacos 配置动态 setRate） */
+    private volatile RateLimiter rateLimiter;
 
     private DefaultMQPushConsumer consumer;
 
-    @Bean("likeUnlikeNoteConsumer")
+    @Bean
     public DefaultMQPushConsumer mqPushConsumer() throws MQClientException {
         // Group 组
         String group = "xiaohashu_group1_" + MQConstants.TOPIC_LIKE_OR_UNLIKE;
@@ -74,16 +96,16 @@ public class LikeUnlikeNoteConsumer  {
         // 最大重试次数, 以防消息重试过多次仍然没有成功，避免消息卡在消费队列中。
         consumer.setMaxReconsumeTimes(3);
         // 设置每批次消费的最大消息数量，这里设置为 30，表示每次拉取时最多消费 30 条消息。
-        consumer.setConsumeMessageBatchMaxSize(30);
+        consumer.setConsumeMessageBatchMaxSize(batchSize);
         // 设置拉取间隔, 单位毫秒
-        consumer.setPullInterval(1000);
+        consumer.setPullInterval(pullInterval);
 
         // 注册消息监听器
         consumer.registerMessageListener((MessageListenerOrderly) (msgs, context) -> {
             log.info("==> 【笔记点赞、取消点赞】本批次消息大小: {}", msgs.size());
             try {
                 // 令牌桶流控, 以控制数据库能够承受的 QPS
-                rateLimiter.acquire();
+                acquireTokens(msgs.size());
 
                 // 幂等性: 通过联合唯一索引保证
 
@@ -127,6 +149,9 @@ public class LikeUnlikeNoteConsumer  {
                 // 2. 批量写入数据库
                 if(CollUtil.isNotEmpty(finalOperations)){
                     // DTO 转 DO
+                    // 关键：按唯一键 (user_id, note_id) 排序后再批量 upsert。
+                    // 不排序时，多消费线程对唯一索引的加锁顺序不一致，会触发 MySQL 死锁，
+                    // 消费端返回 SUSPEND_CURRENT_QUEUE_A_MOMENT 挂起重试，吞吐断崖下跌。
                     List<NoteLikeDO> noteLikeDOS = finalOperations.stream()
                             .map(finalOperation ->
                                 NoteLikeDO.builder()
@@ -134,7 +159,10 @@ public class LikeUnlikeNoteConsumer  {
                                         .noteId(finalOperation.getNoteId())
                                         .createTime(finalOperation.getCreateTime())
                                         .status(finalOperation.getType())
-                                        .build()).toList();
+                                        .build())
+                            .sorted(Comparator.comparing(NoteLikeDO::getUserId)
+                                    .thenComparing(NoteLikeDO::getNoteId))
+                            .collect(Collectors.toList());
 
                     // 批量写入
                     noteLikeDOMapper.batchInsertOrUpdate(noteLikeDOS);
@@ -150,9 +178,71 @@ public class LikeUnlikeNoteConsumer  {
             }
         });
 
+        // 初始化令牌桶（按配置）
+        rateLimiter = RateLimiter.create(Math.max(1, rateLimit));
+        log.info("## 【点赞消费者】配置：rate-limit={}/s, mode={}, batch-size={}, pull-interval={}ms", rateLimit, rateLimitMode, batchSize, pullInterval);
+
+        // 注册 Nacos 监听：只动态调整令牌数，改完立即生效，无需重启
+        registerRateLimitListener();
+
         // 启动消费者
         consumer.start();
         return consumer;
+    }
+
+    /**
+     * 按令牌申请粒度获取令牌。
+     * batch      - 整批只取 1 个令牌（教程原逻辑，5000/s × 每批30条 ≈ 15万条/s，几乎不限流）
+     * per-message- 每条消息 1 个令牌（真实限流到 rate-limit 条/秒）
+     * off        - 不限流（对照用）
+     */
+    private void acquireTokens(int batchMsgSize) {
+        if (rateLimiter == null || "off".equalsIgnoreCase(rateLimitMode)) {
+            return;
+        }
+        int permits = "per-message".equalsIgnoreCase(rateLimitMode) ? Math.max(1, batchMsgSize) : 1;
+        rateLimiter.acquire(permits);
+    }
+
+    /**
+     * 监听 Nacos 配置，动态调整限流阈值（Guava RateLimiter 支持运行时 setRate）
+     */
+    private void registerRateLimitListener() {
+        try {
+            ConfigService configService = nacosConfigManager.getConfigService();
+            configService.addListener("xiaohashu-note-dev.yaml", "DEFAULT_GROUP", new AbstractListener() {
+                @Override
+                public void receiveConfigInfo(String configInfo) {
+                    Integer newLimit = parseRateLimit(configInfo);
+                    if (newLimit != null && newLimit > 0 && rateLimiter != null) {
+                        rateLimiter.setRate(newLimit);
+                        log.info("## 【点赞消费者】Nacos 动态调整限流阈值 -> {}/s", newLimit);
+                    }
+                }
+            });
+            log.info("## 【点赞消费者】已注册 Nacos 限流配置监听（xiaohashu-note-dev.yaml）");
+        } catch (Exception e) {
+            log.warn("## 【点赞消费者】注册 Nacos 监听失败，将使用启动时的限流阈值: {}", e.getMessage());
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private Integer parseRateLimit(String yamlContent) {
+        try {
+            Map<String, Object> root = new Yaml().load(yamlContent);
+            if (root == null) return null;
+            Map<String, Object> note = (Map<String, Object>) root.get("xiaohashu");
+            if (note == null) return null;
+            note = (Map<String, Object>) note.get("note");
+            if (note == null) return null;
+            Map<String, Object> consumerCfg = (Map<String, Object>) note.get("consumer");
+            if (consumerCfg == null) return null;
+            Object v = consumerCfg.get("rate-limit");
+            return v == null ? null : Integer.valueOf(String.valueOf(v));
+        } catch (Exception e) {
+            log.warn("## 解析 Nacos 限流配置失败: {}", e.getMessage());
+            return null;
+        }
     }
 
     @PreDestroy
