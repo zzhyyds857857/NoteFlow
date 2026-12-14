@@ -1457,15 +1457,15 @@ public class NoteServiceImpl implements NoteService {
             return;
         }
 
-        // 构建 布隆过滤器 Key
-        String bloomUserNoteLikeListKey = RedisKeyConstants.buildBloomUserNoteLikeListKey(loginUserId);
+        // 点赞状态过滤器 Key（Bloom / Roaring Bitmap 由配置 like-check 决定）
+        String userNoteLikeFilterKey = buildUserNoteLikeFilterKey(loginUserId);
         DefaultRedisScript<List> script = new DefaultRedisScript<>();
         // Lua 脚本路径
-        script.setScriptSource(new ResourceScriptSource(new ClassPathResource("/lua/bloom_batch_get_note_liked.lua")));
+        script.setScriptSource(new ResourceScriptSource(new ClassPathResource(likeBatchGetLuaPath())));
         // 返回值类型
         script.setResultType(List.class);
         // 执行 Lua 脚本，拿到返回结果
-        List<Long> results = redisTemplate.execute(script, Collections.singletonList(bloomUserNoteLikeListKey), noteIds.toArray());
+        List<Long> results = redisTemplate.execute(script, Collections.singletonList(userNoteLikeFilterKey), noteIds.toArray());
 
         if (CollUtil.isEmpty(results)) {
             log.error("## 批量查询笔记点赞状态返回结果为空");
@@ -1500,7 +1500,7 @@ public class NoteServiceImpl implements NoteService {
             threadPoolTaskExecutor.submit(() -> {
                 // 保底1天 + 随机秒数
                 long expireSeconds = 60 * 60 * 24 + RandomUtil.randomInt(60 * 60 * 24);
-                batchAddNoteLike2BloomAndExpire(loginUserId, expireSeconds, bloomUserNoteLikeListKey);
+                batchAddNoteLike2FilterAndExpire(loginUserId, expireSeconds, userNoteLikeFilterKey);
             });
 
             return;
@@ -1727,17 +1727,17 @@ public class NoteServiceImpl implements NoteService {
         // 是否点赞
         boolean isLiked = false;
 
-        // 布隆过滤器 Key
-        String bloomUserNoteLikeListKey = RedisKeyConstants.buildBloomUserNoteLikeListKey(currUserId);
+        // 点赞状态过滤器 Key（Bloom / Roaring Bitmap 由配置 like-check 决定）
+        String userNoteLikeFilterKey = buildUserNoteLikeFilterKey(currUserId);
 
         DefaultRedisScript<Long> script = new DefaultRedisScript<>();
         // Lua 脚本路径
-        script.setScriptSource(new ResourceScriptSource(new ClassPathResource("/lua/bloom_note_like_only_check.lua")));
+        script.setScriptSource(new ResourceScriptSource(new ClassPathResource(likeOnlyCheckLuaPath())));
         // 返回值类型
         script.setResultType(Long.class);
 
         // 执行 Lua 脚本，拿到返回结果
-        Long result = redisTemplate.execute(script, Collections.singletonList(bloomUserNoteLikeListKey), noteId);
+        Long result = redisTemplate.execute(script, Collections.singletonList(userNoteLikeFilterKey), noteId);
 
         NoteLikeLuaResultEnum noteLikeLuaResultEnum = NoteLikeLuaResultEnum.valueOf(result);
 
@@ -1763,12 +1763,12 @@ public class NoteServiceImpl implements NoteService {
                     // 数据库有记录，说明布隆过滤器过期了
                     // 异步重新初始化布隆过滤器 不阻塞用户响应
                     threadPoolTaskExecutor.submit(() ->
-                            batchAddNoteLike2BloomAndExpire(currUserId, expireSeconds, bloomUserNoteLikeListKey));
+                            batchAddNoteLike2FilterAndExpire(currUserId, expireSeconds, userNoteLikeFilterKey));
                     isLiked = true;
                 }
 
                 // 若目标笔记未被点赞，查询当前用户是否有点赞其他笔记，有则同步初始化布隆过滤器
-                batchAddNoteLike2BloomAndExpire(currUserId, expireSeconds, bloomUserNoteLikeListKey);
+                batchAddNoteLike2FilterAndExpire(currUserId, expireSeconds, userNoteLikeFilterKey);
 
             }
             // 目标笔记已经被点赞 (可能存在误判，需要进一步确认)布隆过滤器不支持删除取消点赞但还在
@@ -1936,7 +1936,7 @@ public class NoteServiceImpl implements NoteService {
      * 初始化布隆过滤器
      * @param userId
      * @param expireSeconds
-     * @param bloomUserNoteLikeListKey
+     * @param userNoteLikeFilterKey
      */
     private void batchAddNoteLike2BloomAndExpire(Long userId, long expireSeconds, String filterKey) {
         batchAddNoteLike2BloomAndExpire(userId, expireSeconds, filterKey, "/lua/bloom_batch_add_note_like_and_expire.lua");
@@ -2065,6 +2065,16 @@ public class NoteServiceImpl implements NoteService {
     private String buildUserNoteLikeFilterKey(Long userId) {
         return useBitmap() ? RedisKeyConstants.buildRBitmapUserNoteLikeListKey(userId)
                            : RedisKeyConstants.buildBloomUserNoteLikeListKey(userId);
+    }
+
+    /** 批量查询点赞状态的 Lua 脚本路径 */
+    private String likeBatchGetLuaPath() {
+        return useBitmap() ? "/lua/rbitmap_batch_get_note_liked.lua" : "/lua/bloom_batch_get_note_liked.lua";
+    }
+
+    /** 单条查询点赞状态的 Lua 脚本路径 */
+    private String likeOnlyCheckLuaPath() {
+        return useBitmap() ? "/lua/rbitmap_note_like_only_check.lua" : "/lua/bloom_note_like_only_check.lua";
     }
 
     /** 点赞校验 Lua 脚本路径 */

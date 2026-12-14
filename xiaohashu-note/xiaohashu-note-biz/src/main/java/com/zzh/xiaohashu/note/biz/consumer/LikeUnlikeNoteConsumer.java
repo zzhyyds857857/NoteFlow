@@ -38,6 +38,7 @@ import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
@@ -54,7 +55,7 @@ public class LikeUnlikeNoteConsumer  {
     private int rateLimit;
 
     /** 令牌申请粒度：batch=每批 1 个（教程现状）/ per-message=每条 1 个 / off=关闭限流 */
-    @Value("${xiaohashu.note.consumer.rate-limit-mode:batch}")
+    @Value("${xiaohashu.note.consumer.rate-limit-mode:per-message}")
     private String rateLimitMode;
 
     /** 单批最大消费条数 */
@@ -62,7 +63,7 @@ public class LikeUnlikeNoteConsumer  {
     private int batchSize;
 
     /** 拉取间隔（毫秒），0 表示不限制。这是当前消费吞吐的真正瓶颈 */
-    @Value("${xiaohashu.note.consumer.pull-interval:1000}")
+    @Value("${xiaohashu.note.consumer.pull-interval:0}")
     private int pullInterval;
 
     @Resource
@@ -121,30 +122,20 @@ public class LikeUnlikeNoteConsumer  {
                 Map<Long, List<LikeUnlikeNoteMqDTO>> groupMap = likeUnlikeNoteMqDTOS.stream()
                         .collect(Collectors.groupingBy(LikeUnlikeNoteMqDTO::getUserId));
 
-                // 对每个用户的操作按 noteId 二次分组，并过滤合并
-                List<LikeUnlikeNoteMqDTO> finalOperations = groupMap.values().stream()//拿到每个用户的所有操作List
-                        .flatMap(userOperations -> {//接收：同一个用户的所有操作List 内部处理完 返回最终有效List
-                            // 按 noteId 分组
-                            Map<Long, List<LikeUnlikeNoteMqDTO>> noteGroupMap = userOperations.stream().collect(Collectors.groupingBy(LikeUnlikeNoteMqDTO::getNoteId));
-
-                            return noteGroupMap.entrySet().stream()//处理完数据后 给 flatMap 返回一个流
-                                    .filter(entry -> {
-                                        // 获取同一个笔记的所有操作List
-                                        List<LikeUnlikeNoteMqDTO> operations = entry.getValue();
-                                        int size = operations.size();
-                                        // 根据奇偶性判断是否需要处理
-                                        if (size % 2 == 0) {
-                                            // 偶数次操作：最终状态抵消，无需写入
-                                            return false;//过滤条件 不保留直接丢掉
-                                        } else {
-                                            // 奇数次操作：保留最后一次操作
-                                            return true;//保留
-                                        }
-                                    }).map(entry -> {
-                                        List<LikeUnlikeNoteMqDTO> ops = entry.getValue();
-                                        return ops.get(ops.size() - 1);//返回最后一条 DTO 记录
-                                    });
-                        }).toList();
+                // 对每个用户的操作按 noteId 二次分组：同一篇笔记只保留 createTime 最新的一条
+                //
+                // 注意：这里不能用「偶数次抵消」的写法。批次是 MQ 任意切分的，同一对
+                // 点赞/取消很可能落在不同批次里，按批次判断奇偶会把中间状态写进库，
+                // 导致最终状态与用户最后一次操作相反（压测中已复现：最后是点赞，库里却是 status=0）。
+                // 正确做法是：批次内按 createTime 取最新值，跨批次由顺序消息 + 唯一索引 upsert 保证。
+                List<LikeUnlikeNoteMqDTO> finalOperations = groupMap.values().stream()
+                        .flatMap(userOperations -> userOperations.stream()
+                                .collect(Collectors.toMap(
+                                        LikeUnlikeNoteMqDTO::getNoteId,
+                                        Function.identity(),
+                                        (a, b) -> isLater(a, b) ? a : b))
+                                .values().stream())
+                        .toList();
 
                 // 2. 批量写入数据库
                 if(CollUtil.isNotEmpty(finalOperations)){
@@ -188,6 +179,13 @@ public class LikeUnlikeNoteConsumer  {
         // 启动消费者
         consumer.start();
         return consumer;
+    }
+
+    /** a 的时间是否晚于 b（createTime 为空时视为最早） */
+    private boolean isLater(LikeUnlikeNoteMqDTO a, LikeUnlikeNoteMqDTO b) {
+        if (a.getCreateTime() == null) return false;
+        if (b.getCreateTime() == null) return true;
+        return a.getCreateTime().isAfter(b.getCreateTime());
     }
 
     /**
