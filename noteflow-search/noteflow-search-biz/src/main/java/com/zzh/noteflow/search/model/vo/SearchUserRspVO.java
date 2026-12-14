@@ -26,7 +26,7 @@ public class SearchUserRspVO {
     private String avatar;
 
     /**
-     * 小哈书ID
+     * NoteFlowID
      */
     private String noteflowId;
 

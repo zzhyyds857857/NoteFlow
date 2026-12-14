@@ -7,10 +7,11 @@ import re
 import sys
 import urllib.parse
 import urllib.request
+import os
 
 rate, mode, batch, pull = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
-LOCAL = ["D:/StudyProject/noteflow/noteflow/noteflow-note/noteflow-note-biz/src/main/resources/config/application-dev.yml",
-         "D:/StudyProject/noteflow/noteflow/noteflow-note/noteflow-note-biz/target/classes/config/application-dev.yml"]
+LOCAL = [os.path.join(ROOT, "noteflow-note/noteflow-note-biz/src/main/resources/config/application-dev.yml"),
+         os.path.join(ROOT, "noteflow-note/noteflow-note-biz/target/classes/config/application-dev.yml")]
 
 block = (
     "noteflow:\n"

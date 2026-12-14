@@ -65,7 +65,7 @@ public enum ResponseCodeEnum implements BaseExceptionInterface {
 
 
     NICK_NAME_VALID_FAIL("USER-20006", "昵称请设置2-24个字符，不能使用@《/等特殊字符"),
-    NOTEFLOW_ID_VALID_FAIL("USER-20007", "小哈书号请设置6-15个字符，仅可使用英文（必须）、数字、下划线"),
+    NOTEFLOW_ID_VALID_FAIL("USER-20007", "NoteFlow号请设置6-15个字符，仅可使用英文（必须）、数字、下划线"),
     SEX_VALID_FAIL("USER-20008", "性别错误"),
     INTRODUCTION_VALID_FAIL("USER-20009", "个人简介请设置1-100个字符"),
     UPLOAD_AVATAR_FAIL("USER-20010", "头像上传失败"),

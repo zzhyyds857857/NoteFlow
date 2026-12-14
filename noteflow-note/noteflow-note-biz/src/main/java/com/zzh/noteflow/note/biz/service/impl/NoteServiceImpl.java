@@ -132,7 +132,7 @@ public class NoteServiceImpl implements NoteService {
     /**
      * 点赞状态校验方案（压测对比用，配置项：noteflow.note.like-check）
      * bloom  - Redis Bloom 过滤器（项目原方案，默认）
-     * bitmap - Redis Roaring Bitmap（教程方案，64 位位图）
+     * bitmap - Redis Roaring Bitmap（对照方案，64 位位图）
      */
     @Value("${noteflow.note.like-check:bloom}")
     private String likeCheck;

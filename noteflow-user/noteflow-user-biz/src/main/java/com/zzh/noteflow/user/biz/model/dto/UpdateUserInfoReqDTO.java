@@ -29,7 +29,7 @@ public class UpdateUserInfoReqDTO {
     private String nickname;
 
     /**
-     * 小哈书 ID
+     * NoteFlow ID
      */
     private String noteflowId;
 

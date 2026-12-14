@@ -8,7 +8,7 @@ package com.zzh.noteflow.user.biz.constant;
  */
 public class RedisKeyConstants {
     /**
-     * 小哈书全局 ID 生成器 KEY
+     * NoteFlow全局 ID 生成器 KEY
      */
     public static final String NOTEFLOW_ID_GENERATOR_KEY = "noteflow.id.generator";
 

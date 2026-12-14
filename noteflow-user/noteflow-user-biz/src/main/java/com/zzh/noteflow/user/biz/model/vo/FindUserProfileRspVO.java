@@ -27,7 +27,7 @@ public class FindUserProfileRspVO {
     private String nickname;
 
     /**
-     * 小哈书 ID
+     * NoteFlow ID
      */
     private String noteflowId;
 

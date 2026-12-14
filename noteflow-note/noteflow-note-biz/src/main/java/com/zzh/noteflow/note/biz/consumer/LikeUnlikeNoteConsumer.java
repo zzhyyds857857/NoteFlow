@@ -54,7 +54,7 @@ public class LikeUnlikeNoteConsumer  {
     @Value("${noteflow.note.consumer.rate-limit:5000}")
     private int rateLimit;
 
-    /** 令牌申请粒度：batch=每批 1 个（教程现状）/ per-message=每条 1 个 / off=关闭限流 */
+    /** 令牌申请粒度：batch=每批 1 个（原始实现）/ per-message=每条 1 个 / off=关闭限流 */
     @Value("${noteflow.note.consumer.rate-limit-mode:per-message}")
     private String rateLimitMode;
 
@@ -190,7 +190,7 @@ public class LikeUnlikeNoteConsumer  {
 
     /**
      * 按令牌申请粒度获取令牌。
-     * batch      - 整批只取 1 个令牌（教程原逻辑，5000/s × 每批30条 ≈ 15万条/s，几乎不限流）
+     * batch      - 整批只取 1 个令牌（原始实现，5000/s × 每批30条 ≈ 15万条/s，几乎不限流）
      * per-message- 每条消息 1 个令牌（真实限流到 rate-limit 条/秒）
      * off        - 不限流（对照用）
      */

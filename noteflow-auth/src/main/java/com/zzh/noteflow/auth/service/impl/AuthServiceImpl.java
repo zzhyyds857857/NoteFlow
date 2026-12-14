@@ -176,7 +176,7 @@ public class AuthServiceImpl implements AuthService {
             //执行你lambda里的数据库业务代码 如果正常走完：手动 commit 提交
             //如果捕获异常、标记 status.setRollbackOnly()：手动rollback 回滚
             try {
-                // 获取全局自增的小哈书 ID 如果key不存在，Redis会先将其设为0，然后执行+1操作
+                // 获取全局自增的NoteFlow ID 如果key不存在，Redis会先将其设为0，然后执行+1操作
                 Long noteflowId = redisTemplate.opsForValue().increment(RedisKeyConstants.NOTEFLOW_ID_GENERATOR_KEY);
                 
                 String defaultPassword = "123456";
@@ -184,8 +184,8 @@ public class AuthServiceImpl implements AuthService {
                 
                 UserDO userDO = UserDO.builder()
                         .phone(phone)
-                        .noteflowId(String.valueOf(noteflowId))// 自动生成小红书号 ID
-                        .nickname("小红薯" + noteflowId)// 自动生成昵称, 如：小红薯10000
+                        .noteflowId(String.valueOf(noteflowId))// 自动生成NoteFlow 号 ID
+                        .nickname("NoteFlow用户" + noteflowId)// 自动生成昵称, 如：NoteFlow用户10000
                         .password(encodedPassword)
                         .status(StatusEnum.ENABLE.getValue())// 状态为启用
                         .createTime(LocalDateTime.now())

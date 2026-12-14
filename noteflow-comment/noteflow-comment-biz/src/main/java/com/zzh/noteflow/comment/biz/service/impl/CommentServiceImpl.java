@@ -383,7 +383,7 @@ public class CommentServiceImpl implements CommentService {
         Long parentCommentId = findChildCommentPageListReqDTO.getParentCommentId();
         // 当前页码
         Integer pageNo = findChildCommentPageListReqDTO.getPageNo();
-        // 每页展示的二级评论数 (小红书 APP 中是一次查询 6 条)
+        // 每页展示的二级评论数 (主流社区 APP 中是一次查询 6 条)
         long pageSize = 6;
 
         // 先从缓存中查

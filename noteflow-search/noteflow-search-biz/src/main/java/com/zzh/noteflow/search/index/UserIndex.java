@@ -29,7 +29,7 @@ public class UserIndex {
     public static final String FIELD_USER_AVATAR = "avatar";
 
     /**
-     * 小哈书ID
+     * NoteFlowID
      */
     public static final String FIELD_USER_NOTEFLOW_ID = "noteflow_id";
 

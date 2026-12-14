@@ -36,7 +36,7 @@ public class ParamUtils {
         return !NICK_NAME_PATTERN.matcher(nickname).find();//matcher()创建匹配器 → find()/matches() 执行匹配
     }
 
-    // ============================== 校验小哈书号 ==============================
+    // ============================== 校验NoteFlow号 ==============================
     // 定义 ID 长度范围
     private static final int ID_MIN_LENGTH = 6;
     private static final int ID_MAX_LENGTH = 15;
@@ -46,11 +46,11 @@ public class ParamUtils {
     private static final Pattern ID_PATTERN = Pattern.compile(ID_REGEX);
 
     /**
-     * 小哈书 ID 校验
+     * NoteFlow ID 校验
      * - 长度：6-15 字符
      * - 仅允许字母、数字、下划线
      *
-     * @param noteflowId 小哈书号
+     * @param noteflowId NoteFlow号
      * @return 是否合法
      */
     public static boolean checkNoteflowId(String noteflowId) {

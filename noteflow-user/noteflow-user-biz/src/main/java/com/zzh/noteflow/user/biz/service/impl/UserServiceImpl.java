@@ -158,7 +158,7 @@ public class UserServiceImpl implements UserService {
             needUpdate = true;//标记为需要更新
         }
 
-        // 小哈书号
+        // NoteFlow号
         String noteflowId = updateUserInfoReqDTO.getNoteflowId();
         if (StringUtils.isNotBlank(noteflowId)) {
             Preconditions.checkArgument(ParamUtils.checkNoteflowId(noteflowId), ResponseCodeEnum.NOTEFLOW_ID_VALID_FAIL.getErrorMessage());
@@ -281,10 +281,10 @@ public class UserServiceImpl implements UserService {
         }
 
         // 否则注册新用户
-        // 获取全局自增的小哈书 ID
+        // 获取全局自增的NoteFlow ID
         //Long noteflowId = redisTemplate.opsForValue().increment(RedisKeyConstants.NOTEFLOW_ID_GENERATOR_KEY);
 
-        // RPC: 调用分布式 ID 生成服务生成小哈书 ID
+        // RPC: 调用分布式 ID 生成服务生成NoteFlow ID
         String noteflowId = distributedIdGeneratorRpcService.getNoteflowId();
 
         // RPC: 调用分布式 ID 生成服务生成用户 ID
@@ -294,8 +294,8 @@ public class UserServiceImpl implements UserService {
         UserDO userDO = UserDO.builder()
                 .id(userId)
                 .phone(phone)
-                .noteflowId(String.valueOf(noteflowId)) // 自动生成小红书号 ID
-                .nickname("小红薯" + noteflowId) // 自动生成昵称, 如：小红薯10000
+                .noteflowId(String.valueOf(noteflowId)) // 自动生成NoteFlow 号 ID
+                .nickname("NoteFlow用户" + noteflowId) // 自动生成昵称, 如：NoteFlow用户10000
                 .status(StatusEnum.ENABLE.getValue()) // 状态为启用
                 .createTime(LocalDateTime.now())
                 .updateTime(LocalDateTime.now())
