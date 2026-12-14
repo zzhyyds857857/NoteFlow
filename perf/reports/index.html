@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>压测证据 · 报告索引</title>
+<style>
+:root{--bg:#f7f7f8;--fg:#1c1c1e;--muted:#6b6b70;--line:#e3e3e6;--card:#fff;--accent:#2f6fed}
+@media (prefers-color-scheme:dark){:root{--bg:#151517;--fg:#ececee;--muted:#9a9aa0;--line:#2c2c30;--card:#1c1c1f;--accent:#6ea0ff}}
+*{box-sizing:border-box}
+body{margin:0;padding:40px 24px 64px;background:var(--bg);color:var(--fg);
+ font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;line-height:1.6}
+.wrap{max-width:960px;margin:0 auto}
+h1{font-size:22px;margin:0 0 6px}
+.sub{color:var(--muted);font-size:13px;margin-bottom:28px}
+section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px 20px;margin-bottom:22px}
+h2{font-size:15px;margin:0 0 14px;font-weight:600}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-weight:500;font-size:12px}
+tr:last-child td{border-bottom:none}
+td.num{font-variant-numeric:tabular-nums;text-align:right}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+.note{color:var(--muted);font-size:12px;margin-top:22px}
+</style></head><body><div class="wrap">
+<h1>压测证据 · 报告索引</h1>
+<div class="sub">小哈书 · 2026-12-05 ~ 12-06 · 共 25 份 JMeter 报告。点报告名查看完整曲线与分位数。</div>
+<section><h2>实验一：缓存三组（A 直查库 / B 仅 Redis / C 两级缓存）</h2>
+<table><thead><tr><th>报告</th><th>样本数</th><th>平均 RT</th><th>P95</th><th>吞吐</th><th>异常率</th></tr></thead>
+<tbody><tr><td><a href="cache/report-A1/index.html">A 直查库 第1轮</a></td><td class=num>35,973</td><td class=num>7.9 ms</td><td class=num>9 ms</td><td class=num>200/s</td><td class=num>0.00%</td></tr><tr><td><a href="cache/report-A2/index.html">A 直查库 第2轮</a></td><td class=num>35,960</td><td class=num>9.8 ms</td><td class=num>14 ms</td><td class=num>200/s</td><td class=num>0.00%</td></tr><tr><td><a href="cache/report-A3/index.html">A 直查库 第3轮</a></td><td class=num>35,977</td><td class=num>7.8 ms</td><td class=num>9 ms</td><td class=num>200/s</td><td class=num>0.00%</td></tr><tr><td><a href="cache/report-B1/index.html">B 仅 Redis 第1轮</a></td><td class=num>35,982</td><td class=num>1.5 ms</td><td class=num>2 ms</td><td class=num>200/s</td><td class=num>0.00%</td></tr><tr><td><a href="cache/report-B2/index.html">B 仅 Redis 第2轮</a></td><td class=num>35,969</td><td class=num>1.5 ms</td><td class=num>2 ms</td><td class=num>200/s</td><td class=num>0.00%</td></tr><tr><td><a href="cache/report-C1/index.html">C 两级缓存 第1轮</a></td><td class=num>35,974</td><td class=num>0.7 ms</td><td class=num>1 ms</td><td class=num>200/s</td><td class=num>0.00%</td></tr><tr><td><a href="cache/report-C2/index.html">C 两级缓存 第2轮</a></td><td class=num>35,979</td><td class=num>0.7 ms</td><td class=num>1 ms</td><td class=num>200/s</td><td class=num>0.00%</td></tr><tr><td><a href="cache/report-cap-A/index.html">A 吞吐上限</a></td><td class=num>27,738</td><td class=num>794.4 ms</td><td class=num>1188 ms</td><td class=num>231/s</td><td class=num>0.00%</td></tr><tr><td><a href="cache/report-cap-B/index.html">B 吞吐上限</a></td><td class=num>1,240,309</td><td class=num>17.5 ms</td><td class=num>19 ms</td><td class=num>10,385/s</td><td class=num>0.00%</td></tr><tr><td><a href="cache/report-cap-C/index.html">C 吞吐上限</a></td><td class=num>1,851,008</td><td class=num>11.2 ms</td><td class=num>596 ms</td><td class=num>15,431/s</td><td class=num>0.09%</td></tr></tbody></table></section><section><h2>实验二：串行 vs CompletableFuture 并行（关闭缓存）</h2>
+<table><thead><tr><th>报告</th><th>样本数</th><th>平均 RT</th><th>P95</th><th>吞吐</th><th>异常率</th></tr></thead>
+<tbody><tr><td><a href="parallel/report-seq-1/index.html">串行 第1轮</a></td><td class=num>35,907</td><td class=num>10.4 ms</td><td class=num>9 ms</td><td class=num>200/s</td><td class=num>0.00%</td></tr><tr><td><a href="parallel/report-seq-2/index.html">串行 第2轮</a></td><td class=num>35,950</td><td class=num>9.6 ms</td><td class=num>18 ms</td><td class=num>200/s</td><td class=num>0.00%</td></tr><tr><td><a href="parallel/report-seq-3/index.html">串行 第3轮</a></td><td class=num>35,984</td><td class=num>7.5 ms</td><td class=num>9 ms</td><td class=num>200/s</td><td class=num>0.00%</td></tr><tr><td><a href="parallel/report-par-1/index.html">并行 第1轮</a></td><td class=num>35,971</td><td class=num>5.9 ms</td><td class=num>7 ms</td><td class=num>200/s</td><td class=num>0.00%</td></tr><tr><td><a href="parallel/report-par-2/index.html">并行 第2轮</a></td><td class=num>35,964</td><td class=num>7.8 ms</td><td class=num>13 ms</td><td class=num>200/s</td><td class=num>0.00%</td></tr><tr><td><a href="parallel/report-par-3/index.html">并行 第3轮</a></td><td class=num>35,959</td><td class=num>5.8 ms</td><td class=num>7 ms</td><td class=num>200/s</td><td class=num>0.00%</td></tr><tr><td><a href="parallel/report-cap-seq/index.html">串行吞吐上限（压测机端口耗尽，数据不可用）</a></td><td class=num>87,445</td><td class=num>251.5 ms</td><td class=num>635 ms</td><td class=num>727/s</td><td class=num>26.57%</td></tr></tbody></table></section><section><h2>实验三：点赞链路（Bloom/Roaring、同步/异步、消费能力、多实例）</h2>
+<table><thead><tr><th>报告</th><th>样本数</th><th>平均 RT</th><th>P95</th><th>吞吐</th><th>异常率</th></tr></thead>
+<tbody><tr><td><a href="like/report-bloom-sync/index.html">Bloom 校验 + 同步写库</a></td><td class=num>19,560</td><td class=num>11.7 ms</td><td class=num>20 ms</td><td class=num>327/s</td><td class=num>0.00%</td></tr><tr><td><a href="like/report-bitmap-sync/index.html">Roaring 校验 + 同步写库</a></td><td class=num>19,539</td><td class=num>15.0 ms</td><td class=num>28 ms</td><td class=num>327/s</td><td class=num>0.00%</td></tr><tr><td><a href="like/report-async/index.html">异步写库（基线）</a></td><td class=num>19,645</td><td class=num>6.5 ms</td><td class=num>11 ms</td><td class=num>329/s</td><td class=num>0.00%</td></tr><tr><td><a href="like/report-fixed/index.html">死锁修复后（per-message / pull 1000）</a></td><td class=num>19,160</td><td class=num>7.4 ms</td><td class=num>14 ms</td><td class=num>321/s</td><td class=num>0.00%</td></tr><tr><td><a href="like/report-pull0/index.html">pull-interval = 0</a></td><td class=num>19,199</td><td class=num>9.8 ms</td><td class=num>20 ms</td><td class=num>322/s</td><td class=num>0.00%</td></tr><tr><td><a href="like/report-multi-1/index.html">单实例 + batch 模式</a></td><td class=num>2,596</td><td class=num>6.7 ms</td><td class=num>13 ms</td><td class=num>270/s</td><td class=num>0.54%</td></tr>
+<tr><td><a href="like/report-multi-2/index.html">双实例 + batch 模式</a></td><td class=num>2,555</td><td class=num>6.9 ms</td><td class=num>13 ms</td><td class=num>267/s</td><td class=num>6.07%</td></tr><tr><td><a href="like/report-multi-slow/index.html">双实例 + per-message / pull 1000</a></td><td class=num>1,984</td><td class=num>19.0 ms</td><td class=num>32 ms</td><td class=num>207/s</td><td class=num>0.00%</td></tr></tbody></table></section>
+<div class="note">指标口径：恒定压力场景的“吞吐”受恒定吞吐量定时器限速，不代表接口上限；容量场景为 200 线程不限速。<br>
+原始数据已删除（*.jtl），每份报告目录内的 statistics.json 保留了逐轮统计。</div>
+</div></body></html>
