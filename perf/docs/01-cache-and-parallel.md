@@ -57,7 +57,7 @@
 | B | `redis` | 只走 Redis，本地缓存禁用 | 验证分布式缓存 |
 | C | `level2` | Caffeine（本地，1 万条）+ Redis | 验证两级缓存 |
 
-切换方式：改 `xiaohashu-note/.../config/application-dev.yml` 的 `cache-mode` 并重启 note 服务（同时清空 Caffeine）。
+切换方式：改 `noteflow-note/.../config/application-dev.yml` 的 `cache-mode` 并重启 note 服务（同时清空 Caffeine）。
 
 **每轮流程**：清 Redis `note:detail:*` → 预热 45s（数据丢弃）→ 清零 SQL 计数 → 稳态 180s → 采集指标。
 
@@ -121,7 +121,7 @@
 logging:
   level:
     com.zzh.framework.biz.operationlog: warn
-    com.zzh.xiaohashu.note.biz.service.impl: warn
+    com.zzh.noteflow.note.biz.service.impl: warn
 ```
 
 | 组 | 降日志前（中位） | 降日志后 | 变化 |
@@ -189,7 +189,7 @@ C 组受益最大（只有它执行那条全量 JSON 日志），这也是「C �
 ### 11.1 方法
 
 - **前置条件**：`cache-mode: none`（否则请求全部命中缓存，根本走不到下游调用）
-- **开关**：新增配置 `xiaohashu.note.parallel`（`true` 并行 / `false` 串行），改完重启 note 服务
+- **开关**：新增配置 `noteflow.note.parallel`（`true` 并行 / `false` 串行），改完重启 note 服务
 - **被测链路**：`/note/detail` = 1 次 MySQL 主键查询 + 1 次 Feign 调用户服务 + 1 次 Feign 调 KV 服务（Cassandra）
 - **压力**：恒定 200 req/s、50 线程、预热 45s + 稳态 180s，每组 3 轮
 - **代码改造**：把组装 VO 的逻辑抽成 `buildNoteDetailRspVO()`，串行分支为

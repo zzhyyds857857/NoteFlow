@@ -9,11 +9,11 @@ import urllib.parse
 import urllib.request
 
 rate, mode, batch, pull = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
-LOCAL = ["D:/StudyProject/xiaohashu/xiaohashu/xiaohashu-note/xiaohashu-note-biz/src/main/resources/config/application-dev.yml",
-         "D:/StudyProject/xiaohashu/xiaohashu/xiaohashu-note/xiaohashu-note-biz/target/classes/config/application-dev.yml"]
+LOCAL = ["D:/StudyProject/noteflow/noteflow/noteflow-note/noteflow-note-biz/src/main/resources/config/application-dev.yml",
+         "D:/StudyProject/noteflow/noteflow/noteflow-note/noteflow-note-biz/target/classes/config/application-dev.yml"]
 
 block = (
-    "xiaohashu:\n"
+    "noteflow:\n"
     "  note:\n"
     "    consumer:\n"
     f"      rate-limit: {rate}\n"
@@ -24,7 +24,7 @@ block = (
 
 # 1) Nacos
 data = urllib.parse.urlencode({
-    "dataId": "xiaohashu-note-dev.yaml", "group": "DEFAULT_GROUP", "tenant": "xiaohashu",
+    "dataId": "noteflow-note-dev.yaml", "group": "DEFAULT_GROUP", "tenant": "noteflow",
     "content": block, "type": "yaml"}).encode()
 urllib.request.urlopen(urllib.request.Request(
     "http://192.168.100.128:8848/nacos/v1/cs/configs", data=data, method="POST"), timeout=8)

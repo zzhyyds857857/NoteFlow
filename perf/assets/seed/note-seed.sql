@@ -1,4 +1,4 @@
-USE `xiaohashu`;
+USE `noteflow`;
 DELETE FROM `t_note` WHERE `id` BETWEEN 2100000000000000001 AND 2100000000000000300;
 INSERT INTO `t_note` (`id`,`title`,`is_content_empty`,`creator_id`,`topic_id`,`topic_name`,`is_top`,`type`,`img_uris`,`video_uri`,`visible`,`create_time`,`update_time`,`status`,`content_uuid`) VALUES
 (2100000000000000001,'压测笔记0001-下饭综艺推荐',b'0',105,2,'下饭综艺推荐',b'0',0,'http://116.62.199.48:9000/weblog/c89cc6b66f0341c0b7854771ae063eac.jpg',NULL,0,'2026-12-01 10:00:00','2026-12-01 10:00:00',1,'0d8497a4-ce32-578c-8826-90a51481ae50'),

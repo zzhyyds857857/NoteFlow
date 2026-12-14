@@ -1,7 +1,7 @@
 import java.sql.*;
 public class Clean {
     public static void main(String[] a) throws Exception {
-        String url = "jdbc:mysql://192.168.100.128:3307/xiaohashu?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai";
+        String url = "jdbc:mysql://192.168.100.128:3307/noteflow?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai";
         try (Connection c = DriverManager.getConnection(url, "root", "<REDACTED_MYSQL_PASSWORD>")) {
             try (Statement s = c.createStatement();
                  ResultSet rs = s.executeQuery("SELECT COUNT(*) FROM t_note WHERE id BETWEEN 2100000000000000001 AND 2100000000000000300")) {

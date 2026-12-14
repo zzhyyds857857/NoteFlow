@@ -5,7 +5,7 @@
   <modelVersion>4.0.0</modelVersion>
 
   <groupId>com.zzh</groupId>
-  <artifactId>xiaohashu</artifactId>
+  <artifactId>noteflow</artifactId>
   <version>${revision}</version>
 
   <!-- 项目名称 -->
@@ -19,24 +19,24 @@
   <!-- 子模块管理 -->
   <modules>
     <!-- 认证服务 -->
-    <module>xiaohashu-auth</module>
+    <module>noteflow-auth</module>
     <!-- 框架模块（包含子模块） -->
-    <module>xiaoha-framework</module>
+    <module>noteflow-framework</module>
     <!-- Gateway网关服务 -->
-    <module>xiaohashu-gateway</module>
+    <module>noteflow-gateway</module>
     <!-- 对象存储服务 -->
-    <module>xiaohashu-oss</module>
+    <module>noteflow-oss</module>
     <!-- 用户服务 -->
-    <module>xiaohashu-user</module>
+    <module>noteflow-user</module>
     <!-- KV 存储服务 -->
-    <module>xiaohashu-kv</module>
-    <module>xiaohashu-distributed-id-generator</module>
-      <module>xiaohashu-note</module>
-      <module>xiaohashu-user-relation</module>
-      <module>xiaohashu-count</module>
-      <module>xiaohashu-data-align</module>
-      <module>xiaohashu-search</module>
-      <module>xiaohashu-comment</module>
+    <module>noteflow-kv</module>
+    <module>noteflow-distributed-id-generator</module>
+      <module>noteflow-note</module>
+      <module>noteflow-user-relation</module>
+      <module>noteflow-count</module>
+      <module>noteflow-data-align</module>
+      <module>noteflow-search</module>
+      <module>noteflow-comment</module>
   </modules>
 
   <properties>
@@ -150,26 +150,26 @@
 
       <dependency>
         <groupId>com.zzh</groupId>
-        <artifactId>xiaoha-common</artifactId>
+        <artifactId>noteflow-common</artifactId>
         <version>${revision}</version>
       </dependency>
 
       <!-- 业务接口日志组件 -->
       <dependency>
         <groupId>com.zzh</groupId>
-        <artifactId>xiaoha-spring-boot-starter-biz-operationlog</artifactId>
+        <artifactId>noteflow-spring-boot-starter-biz-operationlog</artifactId>
         <version>${revision}</version>
       </dependency>
 
       <!-- Jackson 自动配置组件 -->
       <dependency>
         <groupId>com.zzh</groupId>
-        <artifactId>xiaoha-spring-boot-starter-jackson</artifactId>
+        <artifactId>noteflow-spring-boot-starter-jackson</artifactId>
         <version>${revision}</version>
       </dependency>
       <dependency>
         <groupId>com.zzh</groupId>
-        <artifactId>xiaoha-spring-boot-starter-biz-context</artifactId>
+        <artifactId>noteflow-spring-boot-starter-biz-context</artifactId>
         <version>${revision}</version>
       </dependency>
 
@@ -278,37 +278,37 @@
 
       <dependency>
         <groupId>com.zzh</groupId>
-        <artifactId>xiaohashu-oss-api</artifactId>
+        <artifactId>noteflow-oss-api</artifactId>
         <version>${revision}</version>
       </dependency>
 
       <dependency>
         <groupId>com.zzh</groupId>
-        <artifactId>xiaohashu-user-api</artifactId>
+        <artifactId>noteflow-user-api</artifactId>
         <version>${revision}</version>
       </dependency>
 
       <dependency>
         <groupId>com.zzh</groupId>
-        <artifactId>xiaohashu-kv-api</artifactId>
+        <artifactId>noteflow-kv-api</artifactId>
         <version>${revision}</version>
       </dependency>
 
       <dependency>
         <groupId>com.zzh</groupId>
-        <artifactId>xiaohashu-distributed-id-generator-api</artifactId>
+        <artifactId>noteflow-distributed-id-generator-api</artifactId>
         <version>${revision}</version>
       </dependency>
 
       <dependency>
         <groupId>com.zzh</groupId>
-        <artifactId>xiaohashu-search-api</artifactId>
+        <artifactId>noteflow-search-api</artifactId>
         <version>${revision}</version>
       </dependency>
 
       <dependency>
         <groupId>com.zzh</groupId>
-        <artifactId>xiaohashu-count-api</artifactId>
+        <artifactId>noteflow-count-api</artifactId>
         <version>${revision}</version>
       </dependency>
 

@@ -1,4 +1,4 @@
-USE `xiaohashu`;
+USE `noteflow`;
 INSERT INTO `t_note` (`id`,`title`,`is_content_empty`,`creator_id`,`topic_id`,`topic_name`,`is_top`,`type`,`img_uris`,`video_uri`,`visible`,`create_time`,`update_time`,`status`,`content_uuid`) VALUES
 (2100000000000000001,'点赞测试001',b'0',104,1,'壁纸推荐',b'0',0,'http://116.62.199.48:9000/weblog/c89cc6b66f0341c0b7854771ae063eac.jpg',NULL,0,'2026-12-01 10:00:00','2026-12-01 10:00:00',1,'1de3e9e7-7a05-568c-b3f5-7f9aee0467c9'),
 (2100000000000000002,'点赞测试002',b'0',104,1,'壁纸推荐',b'0',0,'http://116.62.199.48:9000/weblog/c89cc6b66f0341c0b7854771ae063eac.jpg',NULL,0,'2026-12-01 10:00:00','2026-12-01 10:00:00',1,'5398ee55-6c61-5346-9540-9e04095d4632'),

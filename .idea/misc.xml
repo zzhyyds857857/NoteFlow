@@ -5,7 +5,7 @@
     <option name="originalFiles">
       <list>
         <option value="$PROJECT_DIR$/pom.xml" />
-        <option value="$PROJECT_DIR$/xiaohashu-count/xiaohashu-count-biz/pom.xml" />
+        <option value="$PROJECT_DIR$/noteflow-count/noteflow-count-biz/pom.xml" />
       </list>
     </option>
   </component>

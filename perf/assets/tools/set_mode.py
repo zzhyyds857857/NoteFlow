@@ -2,8 +2,8 @@ import re, sys
 mode = sys.argv[1]
 assert mode in ("none", "redis", "level2"), mode
 par = sys.argv[2] if len(sys.argv) > 2 else None   # "true" / "false"
-for p in ["D:/StudyProject/xiaohashu/xiaohashu/xiaohashu-note/xiaohashu-note-biz/src/main/resources/config/application-dev.yml",
-          "D:/StudyProject/xiaohashu/xiaohashu/xiaohashu-note/xiaohashu-note-biz/target/classes/config/application-dev.yml"]:
+for p in ["D:/StudyProject/noteflow/noteflow/noteflow-note/noteflow-note-biz/src/main/resources/config/application-dev.yml",
+          "D:/StudyProject/noteflow/noteflow/noteflow-note/noteflow-note-biz/target/classes/config/application-dev.yml"]:
     s = open(p, encoding="utf-8").read()
     s2 = re.sub(r"(cache-mode:[ \t]*)\S+", r"\g<1>" + mode, s)
     if par is not None:

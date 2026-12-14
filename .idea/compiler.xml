@@ -2,7 +2,7 @@
 <project version="4">
   <component name="CompilerConfiguration">
     <annotationProcessing>
-      <profile name="Annotation profile for xiaohashu" enabled="true">
+      <profile name="Annotation profile for noteflow" enabled="true">
         <sourceOutputDir name="target/generated-sources/annotations" />
         <sourceTestOutputDir name="target/generated-test-sources/test-annotations" />
         <outputRelativeToContentRoot value="true" />
@@ -10,31 +10,31 @@
           <entry name="$PROJECT_DIR$/../../../develop/apache-maven-3.9.14/mvn-repo/org/projectlombok/lombok/1.18.30/lombok-1.18.30.jar" />
           <entry name="$PROJECT_DIR$/../../../develop/apache-maven-3.9.14/mvn-repo/org/mapstruct/mapstruct-processor/1.5.5.Final/mapstruct-processor-1.5.5.Final.jar" />
         </processorPath>
-        <module name="xiaohashu-comment-biz" />
-        <module name="xiaohashu-auth" />
-        <module name="xiaohashu-count-biz" />
-        <module name="xiaohashu-oss-api" />
-        <module name="xiaohashu-count-api" />
-        <module name="xiaohashu-oss-biz" />
-        <module name="xiaohashu-comment-api" />
-        <module name="xiaohashu-note-biz" />
-        <module name="xiaoha-spring-boot-starter-biz-operationlog" />
-        <module name="xiaohashu-user-api" />
-        <module name="xiaohashu-distributed-id-generator-biz" />
-        <module name="xiaohashu-kv-biz" />
-        <module name="xiaohashu-search-biz" />
-        <module name="xiaohashu-user-relation-api" />
-        <module name="xiaoha-spring-boot-starter-biz-context" />
-        <module name="xiaoha-spring-boot-starter-jackson" />
-        <module name="xiaohashu-user-biz" />
-        <module name="xiaohashu-search-api" />
-        <module name="xiaoha-common" />
-        <module name="xiaohashu-distributed-id-generator-api" />
-        <module name="xiaohashu-kv-api" />
-        <module name="xiaohashu-gateway" />
-        <module name="xiaohashu-user-relation-biz" />
-        <module name="xiaohashu-data-align" />
-        <module name="xiaohashu-note-api" />
+        <module name="noteflow-comment-biz" />
+        <module name="noteflow-auth" />
+        <module name="noteflow-count-biz" />
+        <module name="noteflow-oss-api" />
+        <module name="noteflow-count-api" />
+        <module name="noteflow-oss-biz" />
+        <module name="noteflow-comment-api" />
+        <module name="noteflow-note-biz" />
+        <module name="noteflow-spring-boot-starter-biz-operationlog" />
+        <module name="noteflow-user-api" />
+        <module name="noteflow-distributed-id-generator-biz" />
+        <module name="noteflow-kv-biz" />
+        <module name="noteflow-search-biz" />
+        <module name="noteflow-user-relation-api" />
+        <module name="noteflow-spring-boot-starter-biz-context" />
+        <module name="noteflow-spring-boot-starter-jackson" />
+        <module name="noteflow-user-biz" />
+        <module name="noteflow-search-api" />
+        <module name="noteflow-common" />
+        <module name="noteflow-distributed-id-generator-api" />
+        <module name="noteflow-kv-api" />
+        <module name="noteflow-gateway" />
+        <module name="noteflow-user-relation-biz" />
+        <module name="noteflow-data-align" />
+        <module name="noteflow-note-api" />
       </profile>
     </annotationProcessing>
   </component>

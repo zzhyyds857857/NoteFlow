@@ -12,7 +12,7 @@ public class Seed {
     public static void main(String[] args) throws Exception {
         String sql = new String(Files.readAllBytes(Paths.get(args[0])), "UTF-8");
         String pwd = args.length > 1 ? args[1] : "";
-        String url = "jdbc:mysql://192.168.100.128:3307/xiaohashu"
+        String url = "jdbc:mysql://192.168.100.128:3307/noteflow"
                 + "?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=Asia/Shanghai";
         try (Connection c = DriverManager.getConnection(url, "root", pwd)) {
             for (String stmt : sql.split(";\\s*\\n")) {

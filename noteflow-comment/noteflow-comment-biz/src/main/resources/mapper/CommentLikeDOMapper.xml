@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.zzh.noteflow.comment.biz.domain.mapper.CommentLikeDOMapper">
+
+    <select id="selectCountByUserIdAndCommentId" resultType="java.lang.Integer">
+        select count(1) from t_comment_like
+        where user_id = #{userId} and comment_id = #{commentId} limit 1
+    </select>
+
+    <select id="selectByUserId" resultType="com.zzh.noteflow.comment.biz.domain.dataobject.CommentLikeDO">
+        select comment_id from t_comment_like
+        where user_id = #{userId}
+    </select>
+
+    <delete id="batchDelete">
+        delete from t_comment_like
+        where (comment_id, user_id) in
+        <foreach collection="unlikes" item="unlike" open="(" separator="," close=")">
+            (#{unlike.commentId}, #{unlike.userId})
+        </foreach>
+    </delete>
+
+    <insert id="batchInsert">
+        insert into t_comment_like
+        (comment_id, user_id , create_time) values
+        <foreach collection="likes" item="like" separator=",">
+            (#{like.commentId}, #{like.userId}, #{like.createTime})
+        </foreach>
+        on duplicate key update id=id
+    </insert>
+</mapper>

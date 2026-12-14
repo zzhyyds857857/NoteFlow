@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.zzh.noteflow.note.biz.domain.mapper.NoteLikeDOMapper">
+    <insert id="insertOrUpdate">-- user_id 和 note_id是联合唯一索引 通过索引找到如果不存在插入一条点赞记录 存在（即该用户已经对该笔记有点赞记录）则执行更新操作
+        insert into t_note_like (note_id, user_id, create_time,status)
+        values (#{noteId}, #{userId}, #{createTime},#{status})
+        on duplicate key update
+        create_time = #{createTime}
+        ,status = #{status};
+    </insert>
+    <insert id="batchInsertOrUpdate">
+        insert into t_note_like (note_id, user_id, create_time,status)
+        values
+        <foreach collection="noteLikeDOS" item="item" separator=",">
+            (#{item.noteId}, #{item.userId}, #{item.createTime},#{item.status})
+        </foreach>
+        on duplicate key update
+        status = values(status)
+    </insert>
+
+    <select id="selectLikedByUserIdAndLimit" resultType="com.zzh.noteflow.note.biz.domain.dataobject.NoteLikeDO">
+        select note_id, create_time from t_note_like
+        where user_id = #{userId}
+        and status = 1
+        order by create_time desc
+        limit #{limit}
+    </select>
+
+    <select id="selectByUserIdAndNoteIds" resultType="com.zzh.noteflow.note.biz.domain.dataobject.NoteLikeDO">
+        select note_id, user_id from t_note_like
+        where user_id = #{userId} and status = 1
+        and note_id in
+        <foreach collection="noteIds" item="noteId" open="(" separator="," close=")">
+            #{noteId}
+        </foreach>
+    </select>
+</mapper>

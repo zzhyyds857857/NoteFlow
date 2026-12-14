@@ -8,7 +8,7 @@ import java.sql.*;
  * watch <sec> [step]    每 step 秒打印一次 t_note_like 行数，用于看消费追平曲线
  */
 public class DbStat {
-    static final String URL = "jdbc:mysql://192.168.100.128:3307/xiaohashu?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai";
+    static final String URL = "jdbc:mysql://192.168.100.128:3307/noteflow?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai";
 
     public static void main(String[] a) throws Exception {
         try (Connection c = DriverManager.getConnection(URL, "root", "<REDACTED_MYSQL_PASSWORD>")) {

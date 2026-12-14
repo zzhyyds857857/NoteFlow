@@ -1,0 +1,42 @@
+server:
+  port: 8086 # 项目启动的端口
+
+spring:
+  profiles:
+    active: dev # 默认激活 dev 本地开发环境
+storage:
+  type: aliyun # 对象存储类型
+
+# MyBatis Plus 配置
+mybatis-plus:
+  # Mapper XML 文件路径
+  mapper-locations: classpath:/mapper/**/*.xml
+  # 实体类扫描路径
+  type-aliases-package: com.zzh.noteflow.note.biz.domain.dataobject
+  configuration:
+    # 驼峰命名转换
+    map-underscore-to-camel-case: true
+  global-config:
+    db-config:
+      # 主键类型（AUTO 自增）
+      id-type: AUTO
+      # 逻辑删除字段
+      logic-delete-field: isDeleted
+      # 逻辑删除值
+      logic-delete-value: 1
+      # 逻辑未删除值
+      logic-not-delete-value: 0
+
+# ============ 笔记服务调优开关（默认值即生产行为，非敏感项，随仓库版本化） ============
+# dev 环境可在 application-dev.yml 覆盖；这里的默认值保证 clone 下来即可运行
+noteflow:
+  note:
+    cache-mode: level2      # none：不读缓存 / redis：仅 Redis / level2：Caffeine + Redis
+    parallel: true          # 详情接口是否用 CompletableFuture 并行调用用户服务与 KV 服务
+    like-check: bloom       # bloom：布隆过滤器 / bitmap：Roaring Bitmap（实测更慢，仅作对比保留）
+    like-mode: async        # async：写 Redis + MQ 异步落库 / sync：请求内直接写库（压测对照用）
+    consumer:
+      rate-limit: 5000      # 每秒令牌数（Nacos 可动态调整）
+      rate-limit-mode: per-message  # per-message：每条 1 个令牌 / batch：每批 1 个（≈不限流） / off
+      batch-size: 30        # 单批最大消费条数
+      pull-interval: 0      # 拉取间隔(ms)，0 表示不限。1000 时消费能力仅 12.8 条/秒

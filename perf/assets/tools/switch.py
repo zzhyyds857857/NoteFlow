@@ -3,8 +3,8 @@ import re, sys
 支持的 key: cache-mode, parallel, like-check, like-mode, rate, rate-mode, batch
 同时改写 src 与 target/classes 两份配置。"""
 MAP = {'rate': 'rate-limit', 'rate-mode': 'rate-limit-mode', 'batch': 'batch-size', 'pull': 'pull-interval'}
-paths = ["D:/StudyProject/xiaohashu/xiaohashu/xiaohashu-note/xiaohashu-note-biz/src/main/resources/config/application-dev.yml",
-         "D:/StudyProject/xiaohashu/xiaohashu/xiaohashu-note/xiaohashu-note-biz/target/classes/config/application-dev.yml"]
+paths = ["D:/StudyProject/noteflow/noteflow/noteflow-note/noteflow-note-biz/src/main/resources/config/application-dev.yml",
+         "D:/StudyProject/noteflow/noteflow/noteflow-note/noteflow-note-biz/target/classes/config/application-dev.yml"]
 for kv in sys.argv[1:]:
     k, v = kv.split('=', 1)
     k = MAP.get(k, k)

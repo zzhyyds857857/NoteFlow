@@ -1,7 +1,7 @@
 import java.sql.*;
 public class DbCount {
     public static void main(String[] a) throws Exception {
-        String url = "jdbc:mysql://192.168.100.128:3307/xiaohashu?useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true";
+        String url = "jdbc:mysql://192.168.100.128:3307/noteflow?useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true";
         try (Connection c = DriverManager.getConnection(url, "root", "<REDACTED_MYSQL_PASSWORD>")) {
             if (a.length > 0 && a[0].equals("reset")) {
                 try (Statement s = c.createStatement()) {

@@ -3,7 +3,7 @@ import java.sql.*;
 /** 简易 SQL 工具：SELECT 打印结果；其它语句执行并打印影响行数。用法：Q "SQL" */
 public class Q {
     public static void main(String[] a) throws Exception {
-        String url = "jdbc:mysql://192.168.100.128:3307/xiaohashu?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai";
+        String url = "jdbc:mysql://192.168.100.128:3307/noteflow?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai";
         try (Connection c = DriverManager.getConnection(url, "root", "<REDACTED_MYSQL_PASSWORD>");
              Statement s = c.createStatement()) {
             String sql = a[0].trim();

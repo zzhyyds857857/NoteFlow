@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <project version="4">
   <component name="DataSourceManagerImpl" format="xml" multifile-model="true">
-    <data-source source="LOCAL" name="xiaohashu" uuid="a0746ad1-a3ef-4b3e-83fd-dc927cd2a65b">
+    <data-source source="LOCAL" name="noteflow" uuid="a0746ad1-a3ef-4b3e-83fd-dc927cd2a65b">
       <driver-ref>mysql.8</driver-ref>
       <synchronize>true</synchronize>
       <jdbc-driver>com.mysql.cj.jdbc.Driver</jdbc-driver>

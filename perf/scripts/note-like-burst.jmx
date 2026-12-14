@@ -11,7 +11,7 @@
       <CSVDataSet guiclass="TestBeanGUI" testclass="CSVDataSet" testname="笔记ID数据">
         <stringProp name="delimiter">,</stringProp>
         <stringProp name="fileEncoding">UTF-8</stringProp>
-        <stringProp name="filename">D:/StudyProject/xiaohashu/perf/like/like-pairs.csv</stringProp>
+        <stringProp name="filename">D:/StudyProject/noteflow/perf/like/like-pairs.csv</stringProp>
         <boolProp name="ignoreFirstLine">true</boolProp>
         <boolProp name="quotedData">false</boolProp>
         <boolProp name="recycle">true</boolProp>
