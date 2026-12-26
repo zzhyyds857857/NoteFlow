@@ -87,11 +87,17 @@ public class NoteServiceImpl implements NoteService {
         //       },
 
         // 创建bool 查询条件 组合查询 结合多个查询条件
-        BoolQueryBuilder boolQueryBuilder = QueryBuilders.boolQuery().must(//生成 匹配分数
-                QueryBuilders.multiMatchQuery(keyword)
-                        .field(NoteIndex.FIELD_NOTE_TITLE, 2.0f) // 手动设置笔记标题的权重值为 2.0
-                        .field(NoteIndex.FIELD_NOTE_TOPIC) // 不设置，权重默认为 1.0
-        );
+        // 关键词非空时按标题/话题相关性匹配；关键词为空时走 match_all，兼作首页发现流
+        BoolQueryBuilder boolQueryBuilder = QueryBuilders.boolQuery();
+        if (StringUtils.isNotBlank(keyword)) {
+            boolQueryBuilder.must(//生成 匹配分数
+                    QueryBuilders.multiMatchQuery(keyword)
+                            .field(NoteIndex.FIELD_NOTE_TITLE, 2.0f) // 手动设置笔记标题的权重值为 2.0
+                            .field(NoteIndex.FIELD_NOTE_TOPIC) // 不设置，权重默认为 1.0
+            );
+        } else {
+            boolQueryBuilder.must(QueryBuilders.matchAllQuery());
+        }
 
         // 若勾选了笔记类型，添加过滤条件
         if(Objects.nonNull(type)){
@@ -224,12 +230,14 @@ public class NoteServiceImpl implements NoteService {
         sourceBuilder.from(from);
         sourceBuilder.size(pageSize);
 
-        // 设置高亮字段
-        HighlightBuilder highlightBuilder = new HighlightBuilder();
-        highlightBuilder.field(NoteIndex.FIELD_NOTE_TITLE)
-                .preTags("<strong>") // 设置包裹标签
-                .postTags("</strong>");
-        sourceBuilder.highlighter(highlightBuilder);
+        // 设置高亮字段（仅在传入搜索关键词时开启高亮）
+        if (StringUtils.isNotBlank(keyword)) {
+            HighlightBuilder highlightBuilder = new HighlightBuilder();
+            highlightBuilder.field(NoteIndex.FIELD_NOTE_TITLE)
+                    .preTags("<strong>") // 设置包裹标签
+                    .postTags("</strong>");
+            sourceBuilder.highlighter(highlightBuilder);
+        }
 
         // 将构建的查询条件设置到 SearchRequest 中
         searchRequest.source(sourceBuilder);

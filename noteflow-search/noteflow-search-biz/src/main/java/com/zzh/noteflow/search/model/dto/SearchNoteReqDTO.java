@@ -1,7 +1,6 @@
 package com.zzh.noteflow.search.model.dto;
 
 import jakarta.validation.constraints.Min;
-import jakarta.validation.constraints.NotBlank;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -18,7 +17,9 @@ import lombok.NoArgsConstructor;
 @Builder
 public class SearchNoteReqDTO {
 
-    @NotBlank(message = "搜索关键词不能为空")
+    /**
+     * 搜索关键词（允许为空：为空时走 match_all 查询，兼作首页发现流）
+     */
     private String keyword;
 
     @Min(value = 1, message = "页码不能小于 1")

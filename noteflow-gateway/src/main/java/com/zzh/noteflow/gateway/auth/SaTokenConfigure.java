@@ -27,16 +27,21 @@ public class SaTokenConfigure {
                 .addInclude("/**")    // 拦截全部path
                 // 鉴权方法：每次访问进入
                 .setAuth(obj -> {
-                    // 登录校验 -- 拦截所有路由
+                    // 登录校验 -- 拦截所有路由（放行登录/验证码以及游客可浏览的公开只读接口）
                     SaRouter.match("/**")
                             .notMatch("/auth/login") // 排除登录接口用于开放登录
                             .notMatch("/auth/verification/code/send") // 排除验证码发送接口
+                            .notMatch("/search/search/note") // 公开只读：发现流与笔记搜索
+                            .notMatch("/search/search/user") // 公开只读：用户搜索
+                            .notMatch("/note/note/detail") // 公开只读：笔记详情（私密笔记由笔记服务按 userId 校验拦截）
+                            .notMatch("/comment/comment/list") // 公开只读：一级评论列表
+                            .notMatch("/comment/comment/child/list") // 公开只读：二级子评论列表
                             .check(r -> StpUtil.checkLogin()) // 方法校验是否已经登录 拦截未登录请求
                     ;
 
                     // 权限认证 -- 不同模块, 校验不同权限
+                    // 退出登录仅需已登录态，不应绑定业务发帖权限（原误配 app:note:publish 已移除）
                     //SaRouter.match("/auth/user/**", r -> StpUtil.checkPermission("user"));
-                    SaRouter.match("/auth/logout", r -> StpUtil.checkPermission("app:note:publish"));
                     //SaRouter.match("/auth/user/logout", r -> StpUtil.checkRole("admin"));
                     //SaRouter.match("/admin/**", r -> StpUtil.checkPermission("admin"));
                     //SaRouter.match("/goods/**", r -> StpUtil.checkPermission("goods"));
