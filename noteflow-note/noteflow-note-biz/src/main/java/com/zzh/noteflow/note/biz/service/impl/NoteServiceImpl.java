@@ -16,6 +16,7 @@ import com.zzh.framework.common.util.DateUtils;
 import com.zzh.framework.common.util.JsonUtils;
 import com.zzh.framework.common.util.NumberUtils;
 import com.zzh.noteflow.count.vo.FindNoteCountsByIdRspVO;
+import com.zzh.noteflow.note.biz.cache.NoteDetailCacheManager;
 import com.zzh.noteflow.note.biz.constant.MQConstants;
 import com.zzh.noteflow.note.biz.constant.RedisKeyConstants;
 import com.zzh.noteflow.note.biz.convert.NoteConvert;
@@ -46,6 +47,7 @@ import org.springframework.beans.factory.annotation.Value;
 import lombok.SneakyThrows;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.rocketmq.client.producer.LocalTransactionState;
 import org.apache.rocketmq.client.producer.SendCallback;
 import org.apache.rocketmq.client.producer.SendResult;
 import org.apache.rocketmq.client.producer.TransactionSendResult;
@@ -89,6 +91,8 @@ public class NoteServiceImpl implements NoteService {
     private RedisTemplate<String, String> redisTemplate;
     @Resource(name = "taskExecutor")
     private ThreadPoolTaskExecutor threadPoolTaskExecutor;
+    @Resource(name = "noteDetailExecutor")
+    private ThreadPoolTaskExecutor noteDetailExecutor;
     @Resource
     private RocketMQTemplate rocketMQTemplate;
     @Resource
@@ -97,29 +101,8 @@ public class NoteServiceImpl implements NoteService {
     private NoteCollectionDOMapper noteCollectionDOMapper;
     @Resource
     private CountRpcService countRpcService;
-
-
-    /**
-     * 笔记详情本地缓存
-     */
-    private static final Cache<Long, String> LOCAL_CACHE= Caffeine.newBuilder()
-            .initialCapacity(10000) // 设置初始容量为 10000 个条目
-            .maximumSize(10000) // 设置缓存的最大容量为 10000 个条目
-            .expireAfterWrite(1, TimeUnit.HOURS) // 设置缓存条目在写入后 1 小时过期
-            .build();
-
-    /**
-     * 缓存模式开关（压测用，配置项：noteflow.note.cache-mode）
-     * none   - 不读不写缓存，每次请求都走数据库        （A 组：基准）
-     * redis  - 只走 Redis，本地缓存不参与              （B 组：分布式缓存）
-     * level2 - Caffeine + Redis 两级缓存（默认）      （C 组：两级缓存）
-     */
-    private static final String CACHE_MODE_NONE = "none";
-    private static final String CACHE_MODE_REDIS = "redis";
-    private static final String CACHE_MODE_LEVEL2 = "level2";
-
-    @Value("${noteflow.note.cache-mode:level2}")
-    private String cacheMode;
+    @Resource
+    private NoteDetailCacheManager noteDetailCacheManager;
 
     /**
      * 查询方式开关（压测用，配置项：noteflow.note.parallel）
@@ -254,7 +237,13 @@ public class NoteServiceImpl implements NoteService {
         // 发送事务消息
         TransactionSendResult transactionSendResult = rocketMQTemplate.sendMessageInTransaction(MQConstants.TOPIC_PUBLISH_NOTE_TRANSACTION, message, null);
 
-        log.info("## 事务消息发送结果: {}", transactionSendResult.getLocalTransactionState());
+        log.info("## 事务消息发送结果: {}", Objects.nonNull(transactionSendResult) ? transactionSendResult.getLocalTransactionState() : null);
+
+        // 本地事务执行失败（回滚）时，向前端返回发布失败，避免静默返回成功
+        if (Objects.isNull(transactionSendResult)
+                || Objects.equals(transactionSendResult.getLocalTransactionState(), LocalTransactionState.ROLLBACK_MESSAGE)) {
+            throw new BizException(ResponseCodeEnum.NOTE_PUBLISH_FAIL);
+        }
 
         return Response.success();
     }
@@ -328,41 +317,20 @@ public class NoteServiceImpl implements NoteService {
         // 当前登录用户
         Long userId = LoginUserContextHolder.getUserId();
 
-        // 压测开关：决定本次请求走哪层缓存
-        boolean useLocalCache = CACHE_MODE_LEVEL2.equalsIgnoreCase(cacheMode);
-        boolean useRedisCache = useLocalCache || CACHE_MODE_REDIS.equalsIgnoreCase(cacheMode);
+        // 通过两级缓存管理器查询（包含 Caffeine L1 + Redis L2、空值防穿透、SingleFlight + Redis 互斥锁防击穿）
+        FindNoteDetailRspVO findNoteDetailRspVO = noteDetailCacheManager.getOrLoad(
+                noteId, () -> loadNoteDetailFromSource(noteId));
 
-        // 先从本地缓存中查询（仅 C 组）
-        if (useLocalCache) {
-            String findNoteDetailRspVOStrLocalCache = LOCAL_CACHE.getIfPresent(noteId);
-            if (StringUtils.isNotBlank(findNoteDetailRspVOStrLocalCache)) {
-                FindNoteDetailRspVO findNoteDetailRspVO = JsonUtils.parseObject(findNoteDetailRspVOStrLocalCache, FindNoteDetailRspVO.class);
-                log.info("==> 命中了本地缓存；{}", findNoteDetailRspVOStrLocalCache);
-                // 可见性校验
-                checkNoteVisibleFromVO(userId, findNoteDetailRspVO);
-                return Response.success(findNoteDetailRspVO);
-            }
-        }
+        // 可见性校验（放在缓存返回之后统一校验，避免并发回源时不同用户的可见性互相影响）
+        checkNoteVisibleFromVO(userId, findNoteDetailRspVO);
+        return Response.success(findNoteDetailRspVO);
+    }
 
-        // 从 Redis 缓存中获取（B、C 组）
-        String noteDetailRedisKey = RedisKeyConstants.buildNoteDetailKey(noteId);
-        if (useRedisCache) {
-            String noteDetailJson = (String) redisTemplate.opsForValue().get(noteDetailRedisKey);
-
-            // 若缓存中有该笔记的数据，则直接返回
-            if (StringUtils.isNotBlank(noteDetailJson)) {
-                FindNoteDetailRspVO findNoteDetailRspVO = JsonUtils.parseObject(noteDetailJson, FindNoteDetailRspVO.class);
-                // 异步线程中将笔记详情回填本地缓存（仅 C 组）
-                if (useLocalCache) {
-                    threadPoolTaskExecutor.submit(() -> LOCAL_CACHE.put(noteId,
-                            Objects.isNull(findNoteDetailRspVO) ? "null" : JsonUtils.toJsonString(findNoteDetailRspVO)));
-                }
-                // 可见性校验
-                checkNoteVisibleFromVO(userId, findNoteDetailRspVO);
-                return Response.success(findNoteDetailRspVO);
-            }
-        }
-
+    /**
+     * 缓存未命中时回源查询笔记详情（MySQL 元数据 + 用户服务 RPC + KV 正文 RPC）
+     */
+    @SneakyThrows
+    private FindNoteDetailRspVO loadNoteDetailFromSource(Long noteId) {
         // 若 Redis 缓存中获取不到，则走数据库查询
         // 查询笔记
         LambdaQueryWrapper<NoteDO> queryWrapper = new LambdaQueryWrapper<>();
@@ -370,24 +338,10 @@ public class NoteServiceImpl implements NoteService {
         queryWrapper.eq(NoteDO::getId, noteId);
         NoteDO noteDO = noteDOMapper.selectOne(queryWrapper);
 
-        // 若该笔记不存在，则抛出业务异常
+        // 若该笔记不存在，交由缓存管理器写入短 TTL 空值并抛出业务异常
         if (Objects.isNull(noteDO)) {
-            if (useRedisCache) {
-                threadPoolTaskExecutor.execute(() -> {
-                    // 防止缓存穿透，将空数据存入 Redis 缓存 (过期时间不宜设置过长)
-                    // 保底1分钟 + 随机秒数
-                    long expireSeconds = 60 + RandomUtil.randomInt(60);
-                    redisTemplate.opsForValue().set(noteDetailRedisKey, "null", expireSeconds, TimeUnit.SECONDS);
-                });
-            }
-            throw new BizException(ResponseCodeEnum.NOTE_NOT_FOUND);
+            return null;
         }
-
-
-        // 笔记可见性
-        Integer visible = noteDO.getVisible();
-        // 可见性校验
-        checkNoteVisible(visible, userId, noteDO.getCreatorId());
 
         // 查询方式开关：并行 / 串行（压测对照用）
         // 笔记创建者 ID
@@ -395,22 +349,21 @@ public class NoteServiceImpl implements NoteService {
         // 笔记正文是否非空
         boolean hasContent = Objects.equals(noteDO.getIsContentEmpty(), Boolean.FALSE);
 
-        FindNoteDetailRspVO findNoteDetailRspVO;
         if (parallelQuery) {
-            // RPC: 异步调用用户服务，获取笔记创建者信息
+            // RPC: 异步调用用户服务，获取笔记创建者信息（使用独立的详情并行线程池，避免与旁路异步任务争抢）
             CompletableFuture<FindUserByIdRspVO> userResultFuture = CompletableFuture.supplyAsync(
-                    () -> userRpcService.findById(creatorId), threadPoolTaskExecutor);
+                    () -> userRpcService.findById(creatorId), noteDetailExecutor);
 
             // RPC: 异步调用 KV 存储服务，获取笔记内容
             CompletableFuture<String> contentResultFuture = CompletableFuture.completedFuture(null);
             if (hasContent) {
                 contentResultFuture = CompletableFuture.supplyAsync(
-                        () -> keyValueRpcService.findNoteContent(noteDO.getContentUuid()), threadPoolTaskExecutor);
+                        () -> keyValueRpcService.findNoteContent(noteDO.getContentUuid()), noteDetailExecutor);
             }
             CompletableFuture<String> finalContentResultFuture = contentResultFuture;
 
             // 等待两个任务都完成后，合并结果
-            findNoteDetailRspVO = CompletableFuture
+            return CompletableFuture
                     .allOf(userResultFuture, contentResultFuture)
                     .thenApply(s -> buildNoteDetailRspVO(noteDO,
                             userResultFuture.join(), finalContentResultFuture.join()))
@@ -419,21 +372,8 @@ public class NoteServiceImpl implements NoteService {
             // 串行：先查用户信息，再查笔记正文，两次 RPC 首尾相接
             FindUserByIdRspVO findUserByIdRspVO = userRpcService.findById(creatorId);
             String content = hasContent ? keyValueRpcService.findNoteContent(noteDO.getContentUuid()) : null;
-            findNoteDetailRspVO = buildNoteDetailRspVO(noteDO, findUserByIdRspVO, content);
+            return buildNoteDetailRspVO(noteDO, findUserByIdRspVO, content);
         }
-
-
-        // 异步线程中将笔记详情存入 Redis（B、C 组）
-        if (useRedisCache) {
-            threadPoolTaskExecutor.submit(() -> {
-                String noteDetailJson1 = JsonUtils.toJsonString(findNoteDetailRspVO);
-                // 过期时间（保底1天 + 随机秒数，将缓存过期时间打散，防止同一时间大量缓存失效，导致数据库压力太大）
-                long expireSeconds = 60*60*24 + RandomUtil.randomInt(60*60*24);
-                redisTemplate.opsForValue().set(noteDetailRedisKey, noteDetailJson1, expireSeconds, TimeUnit.SECONDS);
-            });
-        }
-
-        return Response.success(findNoteDetailRspVO);
     }
 
     @Override
@@ -584,7 +524,7 @@ public class NoteServiceImpl implements NoteService {
      */
     @Override
     public void deleteNoteLocalCache(Long noteId) {
-        LOCAL_CACHE.invalidate(noteId);
+        noteDetailCacheManager.invalidateLocalCache(noteId);
     }
 
     @Override
@@ -1976,42 +1916,29 @@ public class NoteServiceImpl implements NoteService {
      * @param noteId
      */
     private Long checkNoteIsExistAndGetCreatorId(Long noteId) {
-        // 先从本地缓存校验
-        String findNoteDetailRspVOStrLocalCache = LOCAL_CACHE.getIfPresent(noteId);
-        // 解析 Json 字符串为 VO 对象
-        FindNoteDetailRspVO findNoteDetailRspVO = JsonUtils.parseObject(findNoteDetailRspVOStrLocalCache, FindNoteDetailRspVO.class);
+        // 先从本地缓存、Redis 中校验（若命中防穿透空值会直接抛出 NOTE_NOT_FOUND）
+        FindNoteDetailRspVO findNoteDetailRspVO = noteDetailCacheManager.getFromCacheOnly(noteId);
 
-        // 若本地缓存没有
-        if (Objects.isNull(findNoteDetailRspVO)){
-            // 再从 Redis 中校验
-            String noteDetailRedisKey = RedisKeyConstants.buildNoteDetailKey(noteId);
-
-            String noteDetailJson = redisTemplate.opsForValue().get(noteDetailRedisKey);
-
-            // 解析 Json 字符串为 VO 对象
-            findNoteDetailRspVO = JsonUtils.parseObject(noteDetailJson, FindNoteDetailRspVO.class);
-
-            // 都不存在，再查询数据库校验是否存在
-            if(Objects.isNull(findNoteDetailRspVO)){
-                LambdaQueryWrapper<NoteDO> queryWrapper = new LambdaQueryWrapper<>();
-                queryWrapper.select(NoteDO::getCreatorId)
-                        .eq(NoteDO::getId, noteId)
-                        .eq(NoteDO::getStatus, NoteStatusEnum.NORMAL.getCode());
-                NoteDO noteDO = noteDOMapper.selectOne(queryWrapper);
-                // 若数据库中也不存在，提示用户
-                if (Objects.isNull(noteDO) || Objects.isNull(noteDO.getCreatorId())) {
-                    throw new BizException(ResponseCodeEnum.NOTE_NOT_FOUND);
-                }
-                Long creatorId = noteDO.getCreatorId();
-
-
-                // 若数据库中存在，异步同步一下缓存
-                threadPoolTaskExecutor.submit(() -> {
-                    FindNoteDetailReqDTO findNoteDetailReqDTO = FindNoteDetailReqDTO.builder().id(noteId).build();
-                    findNoteDetail(findNoteDetailReqDTO);
-                });
-                return creatorId;
+        // 都不存在，再查询数据库校验是否存在
+        if (Objects.isNull(findNoteDetailRspVO)) {
+            LambdaQueryWrapper<NoteDO> queryWrapper = new LambdaQueryWrapper<>();
+            queryWrapper.select(NoteDO::getCreatorId)
+                    .eq(NoteDO::getId, noteId)
+                    .eq(NoteDO::getStatus, NoteStatusEnum.NORMAL.getCode());
+            NoteDO noteDO = noteDOMapper.selectOne(queryWrapper);
+            // 若数据库中也不存在，提示用户
+            if (Objects.isNull(noteDO) || Objects.isNull(noteDO.getCreatorId())) {
+                throw new BizException(ResponseCodeEnum.NOTE_NOT_FOUND);
             }
+            Long creatorId = noteDO.getCreatorId();
+
+
+            // 若数据库中存在，异步同步一下缓存
+            threadPoolTaskExecutor.submit(() -> {
+                FindNoteDetailReqDTO findNoteDetailReqDTO = FindNoteDetailReqDTO.builder().id(noteId).build();
+                findNoteDetail(findNoteDetailReqDTO);
+            });
+            return creatorId;
         }
         return findNoteDetailRspVO.getCreatorId();
     }

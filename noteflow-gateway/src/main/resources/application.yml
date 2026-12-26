@@ -3,55 +3,105 @@ server:
 spring:
   cloud:
     gateway:
+      # 路由配置：结合业务读写特征为不同路由配置分级令牌桶限流（基于 Redis + Lua，已登录按 userId，未登录按客户端 IP）
       routes:
-        - id: auth              # 路由唯一标识符
+        - id: auth              # 路由唯一标识符（登录/验证码防刷：严格限流）
           uri: lb://noteflow-auth  # 目标服务地址（lb表示负载均衡）
           predicates: # 断言条件（匹配规则）
             - Path=/auth/**     # 匹配以 /auth/ 开头的所有路径
           filters: # 过滤器
             - StripPrefix=1     # 去掉路径的第一部分前缀
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 5
+                redis-rate-limiter.burstCapacity: 10
+                redis-rate-limiter.requestedTokens: 1
+                key-resolver: "#{@userOrIpKeyResolver}"
 
-        - id: user              # 用户服务路由
+        - id: user              # 用户服务路由（常规限流）
           uri: lb://noteflow-user  # 指向用户服务
           predicates:
             - Path=/user/**     # 匹配以 /user/ 开头的所有路径
           filters:
             - StripPrefix=1     # 去掉路径的第一部分前缀
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 20
+                redis-rate-limiter.burstCapacity: 40
+                redis-rate-limiter.requestedTokens: 1
+                key-resolver: "#{@userOrIpKeyResolver}"
 
-        - id: oss               # 对象存储服务路由
+        - id: oss               # 对象存储服务路由（常规限流）
           uri: lb://noteflow-oss   # 指向对象存储服务
           predicates:
             - Path=/oss/**      # 匹配以 /oss/ 开头的所有路径
           filters:
             - StripPrefix=1     # 去掉路径的第一部分前缀
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 20
+                redis-rate-limiter.burstCapacity: 40
+                redis-rate-limiter.requestedTokens: 1
+                key-resolver: "#{@userOrIpKeyResolver}"
 
-        - id: note
+        - id: note              # 笔记服务路由（高频读为主：宽松限流）
           uri: lb://noteflow-note
           predicates:
             - Path=/note/**
           filters:
             - StripPrefix=1
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 50
+                redis-rate-limiter.burstCapacity: 100
+                redis-rate-limiter.requestedTokens: 1
+                key-resolver: "#{@userOrIpKeyResolver}"
 
-        - id: user-relation
+        - id: user-relation     # 关注关系路由（常规互动限流）
           uri: lb://noteflow-user-relation
           predicates:
             - Path=/relation/**
           filters:
             - StripPrefix=1
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 20
+                redis-rate-limiter.burstCapacity: 40
+                redis-rate-limiter.requestedTokens: 1
+                key-resolver: "#{@userOrIpKeyResolver}"
 
-        - id: comment
+        - id: comment           # 评论服务路由（常规互动限流）
           uri: lb://noteflow-comment
           predicates:
             - Path=/comment/**
           filters:
             - StripPrefix=1
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 20
+                redis-rate-limiter.burstCapacity: 40
+                redis-rate-limiter.requestedTokens: 1
+                key-resolver: "#{@userOrIpKeyResolver}"
+
+        - id: search            # 搜索服务路由（高频读为主：宽松限流；保持 StripPrefix=1 约定，例如 /search/search/note -> /search/note）
+          uri: lb://noteflow-search
+          predicates:
+            - Path=/search/**
+          filters:
+            - StripPrefix=1
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 50
+                redis-rate-limiter.burstCapacity: 100
+                redis-rate-limiter.requestedTokens: 1
+                key-resolver: "#{@userOrIpKeyResolver}"
 
   data:
     redis:
       database: 0 # Redis 数据库索引（默认为 0）
-      host: 192.168.100.128 # Redis 服务器地址
-      port: 6379 # Redis 服务器连接端口
-      password: <REDACTED_PASSWORD> # Redis 服务器连接密码（默认为空）
+      host: ${REDIS_HOST:127.0.0.1} # Redis 服务器地址（本地可在未入库的 application-dev.yml 或环境变量覆盖）
+      port: ${REDIS_PORT:6379} # Redis 服务器连接端口
+      password: ${REDIS_PASSWORD:} # Redis 服务器连接密码（默认为空，严禁明文入库）
       timeout: 5s # 读超时时间
       connect-timeout: 5s # 链接超时时间
       lettuce:

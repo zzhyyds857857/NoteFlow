@@ -7,6 +7,11 @@ public class RedisKeyConstants {
     public static final String NOTE_DETAIL_KEY = "note:detail:";
 
     /**
+     * 笔记详情回源分布式互斥锁 KEY 前缀（防缓存击穿）
+     */
+    public static final String NOTE_DETAIL_LOCK_KEY = "lock:note:detail:";
+
+    /**
      * 布隆过滤器：用户笔记点赞
      */
     public static final String BLOOM_USER_NOTE_LIKE_LIST_KEY = "bloom:note:likes:";
@@ -44,6 +49,15 @@ public class RedisKeyConstants {
      */
     public static String buildNoteDetailKey(Long noteId) {
         return NOTE_DETAIL_KEY + noteId;
+    }
+
+    /**
+     * 构建笔记详情回源分布式互斥锁 KEY
+     * @param noteId
+     * @return
+     */
+    public static String buildNoteDetailLockKey(Long noteId) {
+        return NOTE_DETAIL_LOCK_KEY + noteId;
     }
 
     /**

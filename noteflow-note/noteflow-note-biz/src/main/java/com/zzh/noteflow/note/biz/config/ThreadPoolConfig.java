@@ -35,4 +35,24 @@ public class ThreadPoolConfig {
         executor.initialize();
         return executor;
     }
+
+    /**
+     * 笔记详情并行 RPC 专用线程池（IO 密集型）
+     * 与通用异步线程池 taskExecutor 隔离，避免压测/高并发冷回源时与缓存回填、布隆初始化等旁路任务互相排队
+     */
+    @Bean(name = "noteDetailExecutor")
+    public ThreadPoolTaskExecutor noteDetailExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        // 并行详情查询为典型 IO 密集型 RPC，调大核心线程数消除共享线程池(core=10)在高并发下的排队瓶颈
+        executor.setCorePoolSize(32);
+        executor.setMaxPoolSize(64);
+        executor.setQueueCapacity(200);
+        executor.setKeepAliveSeconds(30);
+        executor.setThreadNamePrefix("NoteDetailExecutor-");
+        executor.setRejectedExecutionHandler(new ThreadPoolExecutor.CallerRunsPolicy());
+        executor.setWaitForTasksToCompleteOnShutdown(true);
+        executor.setAwaitTerminationSeconds(60);
+        executor.initialize();
+        return executor;
+    }
 }

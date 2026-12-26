@@ -67,10 +67,23 @@
             <artifactId>spring-boot-starter-data-redis</artifactId>
         </dependency>
 
+        <!-- Reactive Redis（Spring Cloud Gateway 原生 RequestRateLimiter 令牌桶限流依赖） -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-redis-reactive</artifactId>
+        </dependency>
+
         <!-- Jackson 组件 -->
         <dependency>
             <groupId>com.zzh</groupId>
             <artifactId>noteflow-spring-boot-starter-jackson</artifactId>
+        </dependency>
+
+        <!-- 单元测试 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
         </dependency>
 
     </dependencies>

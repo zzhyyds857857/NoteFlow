@@ -89,10 +89,14 @@ public class SendMqRetryHelper {
         log.error("==> 多次发送失败, 进入兜底方案, Topic: {}, bodyJson: {}", topic, bodyJson);
 
         try {
+            LocalDateTime now = LocalDateTime.now();
             MqSendFailDO mqSendFailDO = new MqSendFailDO();
             mqSendFailDO.setTopic(topic);
             mqSendFailDO.setBodyJson(bodyJson);
-            mqSendFailDO.setCreateTime(LocalDateTime.now());
+            mqSendFailDO.setRetryCount(0);
+            mqSendFailDO.setStatus(MqSendFailDO.STATUS_PENDING);
+            mqSendFailDO.setCreateTime(now);
+            mqSendFailDO.setUpdateTime(now);
             mqSendFailDOMapper.insert(mqSendFailDO);
             log.info("==> MQ 发送失败记录已写入数据库, id: {}, Topic: {}", mqSendFailDO.getId(), topic);
         } catch (Exception ex) {

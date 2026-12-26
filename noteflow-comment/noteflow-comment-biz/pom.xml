@@ -170,18 +170,6 @@
             <artifactId>buffer-trigger</artifactId>
         </dependency>
 
-        <!-- Redis -->
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-data-redis</artifactId>
-        </dependency>
-
-        <dependency>
-            <groupId>com.zzh</groupId>
-            <artifactId>noteflow-user-api</artifactId>
-        </dependency>
-
-
     </dependencies>
 
     <build>

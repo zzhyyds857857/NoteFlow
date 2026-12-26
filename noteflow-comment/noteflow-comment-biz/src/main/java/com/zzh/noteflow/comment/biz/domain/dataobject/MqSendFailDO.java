@@ -25,6 +25,12 @@ import java.time.LocalDateTime;
 public class MqSendFailDO implements Serializable {
 
     /**
+     * 状态常量：0-待重试，2-超过最大重试次数（死信/待人工介入）
+     */
+    public static final int STATUS_PENDING = 0;
+    public static final int STATUS_DEAD_LETTER = 2;
+
+    /**
      * 主键ID
      */
     @TableId(value = "id", type = IdType.AUTO)
@@ -41,7 +47,22 @@ public class MqSendFailDO implements Serializable {
     private String bodyJson;
 
     /**
+     * 已重试次数
+     */
+    private Integer retryCount;
+
+    /**
+     * 重试状态：0-待重试，2-超过最大重试次数（待人工介入）
+     */
+    private Integer status;
+
+    /**
      * 创建时间
      */
     private LocalDateTime createTime;
+
+    /**
+     * 更新时间
+     */
+    private LocalDateTime updateTime;
 }

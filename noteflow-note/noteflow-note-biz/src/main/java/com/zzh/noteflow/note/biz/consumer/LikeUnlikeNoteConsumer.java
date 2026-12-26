@@ -66,6 +66,19 @@ public class LikeUnlikeNoteConsumer  {
     @Value("${noteflow.note.consumer.pull-interval:0}")
     private int pullInterval;
 
+    /** Nacos 配置监听参数（随环境动态拼接，避免硬编码 dev 文件名） */
+    @Value("${spring.application.name:noteflow-note}")
+    private String applicationName;
+
+    @Value("${spring.profiles.active:dev}")
+    private String activeProfile;
+
+    @Value("${spring.cloud.nacos.config.file-extension:yaml}")
+    private String configFileExtension;
+
+    @Value("${spring.cloud.nacos.config.group:DEFAULT_GROUP}")
+    private String configGroup;
+
     @Resource
     private NacosConfigManager nacosConfigManager;
 
@@ -117,44 +130,11 @@ public class LikeUnlikeNoteConsumer  {
                     log.info("==> Consumer - Received message: {}", msgJson);
                     likeUnlikeNoteMqDTOS.add(JsonUtils.parseObject(msgJson, LikeUnlikeNoteMqDTO.class));
                 });
-                // 1. 内存级操作合并
-                // 按用户 ID 进行分组
-                Map<Long, List<LikeUnlikeNoteMqDTO>> groupMap = likeUnlikeNoteMqDTOS.stream()
-                        .collect(Collectors.groupingBy(LikeUnlikeNoteMqDTO::getUserId));
+                // 1. 内存级操作合并 + 2. 按唯一键排序转 DO（防并发批量 upsert 死锁）
+                List<NoteLikeDO> noteLikeDOS = mergeAndSortOperations(likeUnlikeNoteMqDTOS);
 
-                // 对每个用户的操作按 noteId 二次分组：同一篇笔记只保留 createTime 最新的一条
-                //
-                // 注意：这里不能用「偶数次抵消」的写法。批次是 MQ 任意切分的，同一对
-                // 点赞/取消很可能落在不同批次里，按批次判断奇偶会把中间状态写进库，
-                // 导致最终状态与用户最后一次操作相反（压测中已复现：最后是点赞，库里却是 status=0）。
-                // 正确做法是：批次内按 createTime 取最新值，跨批次由顺序消息 + 唯一索引 upsert 保证。
-                List<LikeUnlikeNoteMqDTO> finalOperations = groupMap.values().stream()
-                        .flatMap(userOperations -> userOperations.stream()
-                                .collect(Collectors.toMap(
-                                        LikeUnlikeNoteMqDTO::getNoteId,
-                                        Function.identity(),
-                                        (a, b) -> isLater(a, b) ? a : b))
-                                .values().stream())
-                        .toList();
-
-                // 2. 批量写入数据库
-                if(CollUtil.isNotEmpty(finalOperations)){
-                    // DTO 转 DO
-                    // 关键：按唯一键 (user_id, note_id) 排序后再批量 upsert。
-                    // 不排序时，多消费线程对唯一索引的加锁顺序不一致，会触发 MySQL 死锁，
-                    // 消费端返回 SUSPEND_CURRENT_QUEUE_A_MOMENT 挂起重试，吞吐断崖下跌。
-                    List<NoteLikeDO> noteLikeDOS = finalOperations.stream()
-                            .map(finalOperation ->
-                                NoteLikeDO.builder()
-                                        .userId(finalOperation.getUserId())
-                                        .noteId(finalOperation.getNoteId())
-                                        .createTime(finalOperation.getCreateTime())
-                                        .status(finalOperation.getType())
-                                        .build())
-                            .sorted(Comparator.comparing(NoteLikeDO::getUserId)
-                                    .thenComparing(NoteLikeDO::getNoteId))
-                            .collect(Collectors.toList());
-
+                // 批量写入数据库
+                if (CollUtil.isNotEmpty(noteLikeDOS)) {
                     // 批量写入
                     noteLikeDOMapper.batchInsertOrUpdate(noteLikeDOS);
                 }
@@ -179,6 +159,49 @@ public class LikeUnlikeNoteConsumer  {
         // 启动消费者
         consumer.start();
         return consumer;
+    }
+
+    /**
+     * 1. 内存级操作合并 + 2. 按联合唯一键 (user_id, note_id) 排序转 DO
+     */
+    List<NoteLikeDO> mergeAndSortOperations(List<LikeUnlikeNoteMqDTO> likeUnlikeNoteMqDTOS) {
+        if (CollUtil.isEmpty(likeUnlikeNoteMqDTOS)) {
+            return List.of();
+        }
+        // 按用户 ID 进行分组
+        Map<Long, List<LikeUnlikeNoteMqDTO>> groupMap = likeUnlikeNoteMqDTOS.stream()
+                .collect(Collectors.groupingBy(LikeUnlikeNoteMqDTO::getUserId));
+
+        // 对每个用户的操作按 noteId 二次分组：同一篇笔记只保留 createTime 最新的一条
+        //
+        // 注意：这里不能用「偶数次抵消」的写法。批次是 MQ 任意切分的，同一对
+        // 点赞/取消很可能落在不同批次里，按批次判断奇偶会把中间状态写进库，
+        // 导致最终状态与用户最后一次操作相反（压测中已复现：最后是点赞，库里却是 status=0）。
+        // 正确做法是：批次内按 createTime 取最新值，跨批次由顺序消息 + 唯一索引 upsert 保证。
+        List<LikeUnlikeNoteMqDTO> finalOperations = groupMap.values().stream()
+                .flatMap(userOperations -> userOperations.stream()
+                        .collect(Collectors.toMap(
+                                LikeUnlikeNoteMqDTO::getNoteId,
+                                Function.identity(),
+                                (a, b) -> isLater(a, b) ? a : b))
+                        .values().stream())
+                .toList();
+
+        // DTO 转 DO
+        // 关键：按唯一键 (user_id, note_id) 排序后再批量 upsert。
+        // 不排序时，多消费线程对唯一索引的加锁顺序不一致，会触发 MySQL 死锁，
+        // 消费端返回 SUSPEND_CURRENT_QUEUE_A_MOMENT 挂起重试，吞吐断崖下跌。
+        return finalOperations.stream()
+                .map(finalOperation ->
+                        NoteLikeDO.builder()
+                                .userId(finalOperation.getUserId())
+                                .noteId(finalOperation.getNoteId())
+                                .createTime(finalOperation.getCreateTime())
+                                .status(finalOperation.getType())
+                                .build())
+                .sorted(Comparator.comparing(NoteLikeDO::getUserId)
+                        .thenComparing(NoteLikeDO::getNoteId))
+                .collect(Collectors.toList());
     }
 
     /** a 的时间是否晚于 b（createTime 为空时视为最早） */
@@ -206,9 +229,10 @@ public class LikeUnlikeNoteConsumer  {
      * 监听 Nacos 配置，动态调整限流阈值（Guava RateLimiter 支持运行时 setRate）
      */
     private void registerRateLimitListener() {
+        String dataId = resolveRateLimitConfigDataId();
         try {
             ConfigService configService = nacosConfigManager.getConfigService();
-            configService.addListener("noteflow-note-dev.yaml", "DEFAULT_GROUP", new AbstractListener() {
+            configService.addListener(dataId, configGroup, new AbstractListener() {
                 @Override
                 public void receiveConfigInfo(String configInfo) {
                     Integer newLimit = parseRateLimit(configInfo);
@@ -218,14 +242,21 @@ public class LikeUnlikeNoteConsumer  {
                     }
                 }
             });
-            log.info("## 【点赞消费者】已注册 Nacos 限流配置监听（noteflow-note-dev.yaml）");
+            log.info("## 【点赞消费者】已注册 Nacos 限流配置监听（dataId={}, group={}）", dataId, configGroup);
         } catch (Exception e) {
             log.warn("## 【点赞消费者】注册 Nacos 监听失败，将使用启动时的限流阈值: {}", e.getMessage());
         }
     }
 
+    /** 按当前应用名、激活环境与配置后缀拼装 Nacos DataId */
+    String resolveRateLimitConfigDataId() {
+        String profile = (activeProfile == null || activeProfile.isBlank()) ? "dev" : activeProfile.split(",")[0].trim();
+        String ext = (configFileExtension == null || configFileExtension.isBlank()) ? "yaml" : configFileExtension.trim();
+        return String.format("%s-%s.%s", applicationName, profile, ext);
+    }
+
     @SuppressWarnings("unchecked")
-    private Integer parseRateLimit(String yamlContent) {
+    Integer parseRateLimit(String yamlContent) {
         try {
             Map<String, Object> root = new Yaml().load(yamlContent);
             if (root == null) return null;

@@ -57,6 +57,11 @@ public class RedisKeyConstants {
      */
     private static final String BLOOM_COMMENT_LIKES_KEY_PREFIX = "bloom:comment:likes:";
 
+    /**
+     * 评论 MQ 失败补偿定时任务分布式锁 KEY（防止多实例重复扫表重发）
+     */
+    public static final String MQ_RETRY_JOB_LOCK_KEY = "lock:comment:mq:retry:job";
+
 
     /**
      * 构建完整 KEY
