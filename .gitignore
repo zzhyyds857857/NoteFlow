@@ -5,10 +5,7 @@ target/
 !.mvn/wrapper/maven-wrapper.jar
 
 # ---------- IDE ----------
-.idea/workspace.xml
-.idea/tasks.xml
-.idea/usage.statistics.xml
-.idea/shelf/
+.idea/
 *.iml
 *.ipr
 *.iws
@@ -21,9 +18,16 @@ hs_err_pid*
 # ---------- 本地环境配置（含数据库/中间件密码，不随仓库） ----------
 **/src/main/resources/config/application-dev.yml
 **/src/main/resources/config/application-local.yml
+**/src/main/resources/application-dev.yml
+**/src/main/resources/application-local.yml
 
 # ---------- 压测启动参数（本机绝对路径，不随仓库） ----------
 perf/assets/launch/
+
+# ---------- JMeter 压测报告静态资源（仓库仅保留 index.html 与 statistics.json） ----------
+perf/reports/**/sbadmin2-*/
+perf/reports/**/content/
+perf/reports/*/*/index.html
 
 # ---------- 其他 ----------
 .DS_Store

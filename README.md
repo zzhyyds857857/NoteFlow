@@ -1,161 +1,139 @@
 # NoteFlow
 
-面向内容创作者与社区用户的内容分享平台，支持图文/视频笔记发布、点赞收藏、评论互动、用户关注与内容搜索。核心业务按微服务拆分，重点解决高并发读写场景下的热点查询、高频点赞与计数一致性问题。
+面向创作者与社区用户的内容分享微服务平台，覆盖图文/视频笔记发布、点赞收藏、二级评论、关注关系与全文搜索。项目围绕**高并发读写治理**与**分布式最终一致性**演进，所有核心性能优化均配有 JMeter 对照压测数据、故障排查记录与自动化单元测试。
 
-## 技术栈
+> **技术栈**：Java 17 · Spring Boot 3 · Spring Cloud Alibaba（Nacos / Sentinel / Gateway） · MySQL / MyBatis-Plus · Redis（Caffeine + Redis 两级缓存 / Bloom / Lua 令牌桶） · Cassandra · RocketMQ · Elasticsearch · Canal · XXL-JOB · Sa-Token · BufferTrigger
 
-| 类别 | 选型 |
+---
+
+## 核心量化成果（一目了然）
+
+| 优化场景 | 核心方案 | 实测效果（对照实验） | 关键排查与工程收获 |
+|---|---|---|---|
+| **热点笔记查询** | Caffeine L1 + Redis L2 + SingleFlight + 互斥锁 + 并行 RPC | 200 QPS 恒压：平均 RT **7.9ms → 0.7ms（-91%）**，P95 **9ms → 1ms**，稳态 DB 查询 **1.0 → 0 次/请求**；吞吐上限 **231 → 15,431 QPS**（峰值） | 定位全量 JSON 同步日志瓶颈（P95 11→1ms）；隔离详情并行线程池 `noteDetailExecutor` 解决共享池排队 |
+| **详情并行聚合** | `CompletableFuture` 并行查用户服务 + Cassandra 正文 | 关闭缓存下平均 RT **9.6ms → 5.9ms（-38.5%）**，P95 **9ms → 7ms（-22.2%）** | 实测共享业务线程池（`core=10`）在高并发下成为瓶颈，拆出独立 IO 池（`core=32/max=64`） |
+| **高频点赞异步落库** | Redis Bloom + ZSet + RocketMQ 顺序消息 + 消费端批量 upsert | 320 QPS 恒压：接口平均 RT **11.7ms → 6.5ms（-44%）**，P95 **20ms → 11ms（-45%）** | 定位 `pullInterval=1000` 瓶颈，调为 `0` 吞吐提升 **25 倍**（12.8 → 320+ 条/s） |
+| **死锁消除与终态一致** | 批量 upsert 前按 `(user_id, note_id)` 排序；批次内按 `createTime` 取最新 | 唯一索引交叉加锁死锁 **55 次 → 0 次**；快速点赞/取消交替正反双组实机复测终态 **100% 一致** | 发现并修复原消费端“奇偶抵消”跨批次导致终态反转的真实缺陷 |
+| **数据结构方案证伪** | 对比 Redis Bloom 与 64 位 Roaring Bitmap（`R64.*`） | Roaring 平均 RT **11.7 → 15.0ms（+28%）**，1000 位内存增至 **3.3 倍**，最终保留 Bloom | 用实测数据否掉直觉：19 位雪花 ID 偏移导致 Roaring 容器高度稀疏化 |
+
+---
+
+## 系统架构
+
+```mermaid
+flowchart LR
+    Client["客户端"] --> GW["noteflow-gateway (8000)<br/>Sa-Token 鉴权 · Redis 分级令牌桶限流"]
+
+    GW --> Auth["noteflow-auth (8081)<br/>登录 / 注册"]
+    GW --> User["noteflow-user (8083)<br/>用户资料 / 计数"]
+    GW --> Note["noteflow-note (8086)<br/>笔记 / 详情缓存 / 点赞收藏"]
+    GW --> Comment["noteflow-comment (8091)<br/>二级评论 / 热度 / 补偿"]
+    GW --> Relation["noteflow-user-relation (8087)<br/>关注 / 粉丝"]
+    GW --> Search["noteflow-search (8090)<br/>ES 搜索 / Canal 同步"]
+    GW --> OSS["noteflow-oss (8082)<br/>MinIO / 阿里云 OSS"]
+
+    Note --> KV["noteflow-kv (8084)<br/>Cassandra 正文"]
+    Note --> ID["noteflow-id-gen (8085)<br/>Leaf 号段"]
+    Note --> MQ["RocketMQ<br/>事务消息 / 顺序消息 / 广播失效"]
+    Comment --> MQ
+    Relation --> MQ
+
+    MQ --> Count["noteflow-count (8088)<br/>BufferTrigger 聚合计数"]
+    MQ --> Align["noteflow-data-align (8089)<br/>XXL-JOB 分片对账"]
+    Search --> ES["Elasticsearch"]
+    MySQL["MySQL"] -. "Canal Binlog" .-> Search
+```
+
+---
+
+## 核心设计亮点
+
+### 1. 热点读治理：两级缓存 + 防穿透/击穿/雪崩 + 线程池隔离
+- **两级缓存与防击穿（`NoteDetailCacheManager`）**：Caffeine 本地一级 + Redis 分布式二级；随机 TTL 防雪崩；短 TTL 空值占位防穿透（命中空值与查库语义一致，统一抛 `NOTE_NOT_FOUND`）；未命中时采用 **进程内 SingleFlight + 跨实例 Redis 互斥锁（Double-Check + Lua 令牌校验安全释放）**防止热点 Key 击穿。
+- **并行查询与线程池隔离**：笔记详情通过 `CompletableFuture` 并行聚合用户服务与 Cassandra 正文，使用独立的 IO 密集型 `noteDetailExecutor`（`core=32, max=64`），与旁路异步 `taskExecutor` 隔离。
+- **跨库最终一致**：发布带正文笔记走 RocketMQ 事务消息 + 本地事务状态回查，本地写库回滚时明确返回 `NOTE_PUBLISH_FAIL`。
+
+### 2. 高频写削峰：Bloom + ZSet + 顺序消息 + 死锁消除
+- **读少写快**：点赞先经 Redis Bloom 过滤器快速判重，再校验/更新 ZSet，未命中才回源 MySQL；写 Redis 后发按 `userId` 分区的 RocketMQ 顺序消息立即返回。
+- **消费端一致性与吞吐调优**：同批次按 `createTime` 保留同 `(userId, noteId)` 最新态（替代原奇偶抵消逻辑）；批量 `INSERT ... ON DUPLICATE KEY UPDATE` 前按 `(user_id, note_id)` 升序排序彻底消除死锁；支持 `per-message` 令牌桶流控与 Nacos 动态监听热更新阈值（按当前 profile 自动拼装 DataId）。
+
+### 3. 计数聚合与 T+1 分片对账
+- **写聚合**：点赞、收藏、评论、粉丝数变更经快手 `BufferTrigger` 按「最多 1000 条或 1 秒」攒批聚合后写 Redis 并批量落库。
+- **最终一致兜底**：`noteflow-data-align` 通过 XXL-JOB 分片任务按日重算当日有变更的笔记/用户计数，兜底异步消费与内存缓冲可能产生的偏差。
+
+### 4. 消息补偿高可用、网关分级限流与增量搜索
+- **评论可靠投递**：异步发 MQ 失败先走 Spring Retry，仍失败写入 `t_mq_send_fail`；`MqRetryJob` 通过 **Redis 分布式锁**防止多实例重复扫表，单条记录重试达上限（默认 5 次）转死信状态并告警，配合消费端 `INSERT IGNORE` 实现幂等落库。
+- **网关分级限流**：`noteflow-gateway` 基于 Spring Cloud Gateway 原生 Redis + Lua `RequestRateLimiter`（已登录按 `userId`、未登录按客户端 IP），按业务特征分级限流（`auth` 5/s、`note`/`search` 50/s、其余 20/s），并由 `RateLimitResponseFilter` 统一包装 429 JSON 响应。
+- **搜索同步**：`noteflow-search` 的 `CanalSchedule` 消费 MySQL binlog 实时同步 Elasticsearch 笔记/用户索引。
+
+---
+
+## 压测证据与排查文档
+
+全部压测脚本、造数工具、25 轮 `statistics.json` 与深度分析报告位于 `perf/` 目录：
+
+| 文档 / 入口 | 内容说明 |
 |---|---|
-| 基础框架 | Java 17、Spring Boot 3、Spring Cloud Alibaba（Nacos 注册/配置中心） |
-| 存储 | MySQL、MyBatis-Plus、Redis、Cassandra（笔记/评论文本）、Elasticsearch（搜索） |
-| 消息与调度 | RocketMQ（顺序消息 / 异步解耦）、XXL-JOB（分片对账任务） |
-| 缓存 | Caffeine（本地一级）+ Redis（分布式二级） |
-| 数据同步 | Canal（MySQL binlog 增量同步到 ES） |
-| 其他 | Sa-Token（鉴权）、MinIO / 对象存储、Guava RateLimiter、BufferTrigger |
+| [perf/docs/01-cache-and-parallel.md](perf/docs/01-cache-and-parallel.md) | 两级缓存三组对照（A/B/C）、串行 vs 并行查询、日志与线程池瓶颈定位 |
+| [perf/docs/02-like.md](perf/docs/02-like.md) | Bloom vs Roaring 实测证伪、同步 vs 异步、死锁消除、`pullInterval` 调优、终态修复与双组实机复测 |
+| [perf/reports/index.html](perf/reports/index.html) | 25 轮 JMeter 压测汇总页与原始 `statistics.json` 索引 |
+| [perf/README.md](perf/README.md) | 压测脚本（`perf/scripts/`）与造数/工具脚本（`perf/assets/`）复现指南 |
 
-## 模块划分
+---
+
+## 模块一览
 
 | 模块 | 端口 | 职责 |
-|---|---|---|
-| `noteflow-gateway` | 8000 | 网关：路由、鉴权、限流 |
-| `noteflow-auth` | 8081 | 认证：登录、注册、账号注销 |
-| `noteflow-oss` | 8082 | 对象存储：图片/视频上传凭证 |
-| `noteflow-user` | 8083 | 用户：资料、关注/粉丝、用户计数 |
-| `noteflow-kv` | 8084 | 笔记/评论文本存储（Cassandra） |
-| `noteflow-distributed-id-generator` | 8085 | 分布式 ID（Leaf 号段模式） |
-| `noteflow-note` | 8086 | 笔记：发布、详情、点赞、收藏、评论数 |
-| `noteflow-user-relation` | 8087 | 关注关系：关注、取关、关注列表 |
-| `noteflow-count` | 8088 | 计数聚合：点赞/收藏/评论/粉丝数 |
-| `noteflow-data-align` | 8089 | 数据对账：按日重算计数 |
-| `noteflow-search` | 8090 | 搜索：ES 索引、Canal 增量同步 |
-| `noteflow-comment` | 8091 | 评论：发表、二级评论、评论点赞 |
-| `noteflow-framework` | - | 公共组件：上下文、日志、Jackson、工具类 |
+|---|---:|---|
+| `noteflow-gateway` | 8000 | 网关：全服务路由（含搜索）、Sa-Token 鉴权、Redis 分级令牌桶限流 |
+| `noteflow-auth` | 8081 | 认证：登录、注册、验证码、账号注销 |
+| `noteflow-oss` | 8082 | 对象存储：MinIO / 阿里云 OSS 上传 |
+| `noteflow-user` | 8083 | 用户：资料、主页信息、用户计数聚合展示 |
+| `noteflow-kv` | 8084 | 短文本存储：Cassandra 承载笔记/评论正文 |
+| `noteflow-distributed-id-generator` | 8085 | 分布式 ID：Leaf 号段模式 |
+| `noteflow-note` | 8086 | 笔记核心：发布、两级缓存详情、点赞/收藏、缓存失效 |
+| `noteflow-user-relation` | 8087 | 关系：关注、取关、关注/粉丝列表 |
+| `noteflow-count` | 8088 | 计数：BufferTrigger 聚合更新笔记/用户/评论计数 |
+| `noteflow-data-align` | 8089 | 对账：XXL-JOB 分片重算日增量计数 |
+| `noteflow-search` | 8090 | 搜索：Elasticsearch 检索 + Canal 增量同步 |
+| `noteflow-comment` | 8091 | 评论：二级评论、热度计算、异步落库与失败表补偿 |
+| `noteflow-framework` | - | 公共组件：通用返回/异常、上下文透传、操作日志、Jackson |
 
-## 核心链路与设计
+---
 
-### 1. 热点笔记查询：两级缓存 + 并行查询
+## 快速开始与测试
 
-- **Caffeine + Redis 两级缓存**：本地缓存挡住绝大部分重复读，Redis 作为跨实例共享层；缓存 TTL 加随机抖动避免同一时刻批量失效；笔记更新通过延迟删除消息清理缓存。
-- **并行查询**：笔记详情需要聚合「笔记主体（MySQL）」「正文（Cassandra）」「作者信息（用户服务）」三份数据，用 `CompletableFuture` 并行调用，串行链路改为取最慢一步。
+### 1. 初始化数据库与中间件
+- 中间件：MySQL 8（库名 `noteflow`）、Redis（需 RedisBloom 模块）、RocketMQ、Nacos（命名空间 `noteflow`）、Cassandra、Elasticsearch（搜索按需）、XXL-JOB（对账按需）。
+- 导入表结构：全新环境执行 [`sql/schema.sql`](sql/schema.sql)（18 张核心表）；存量库升级执行 [`sql/migrations/`](sql/migrations/)。
+- 环境配置：各服务敏感配置放在未入库的 `application-dev.yml`，公共配置支持环境变量覆盖：`NACOS_SERVER_ADDR`、`SENTINEL_DASHBOARD`、`REDIS_HOST`、`REDIS_PORT`、`REDIS_PASSWORD`。
 
-| 场景（200 QPS 恒定压测） | 直查 DB | 仅 Redis | 两级缓存 |
-|---|---|---|---|
-| 平均 RT | 7.9 ms | 1.5 ms | **0.7 ms** |
-| P95 | 9 ms | 2 ms | **1 ms** |
-| 吞吐上限 | 231 /s | 10,385 /s | **15,431 /s** |
+### 2. 编译与核心单元测试（零外部中间件依赖）
 
-> 关闭缓存场景下，并行查询使平均响应时间从 9.6 ms 降到 **5.9 ms（-38.5%）**。
+```bash
+# 全仓编译
+mvn clean install -DskipTests
 
-### 2. 高频点赞：Bloom + ZSet + MQ 异步落库
-
-```
-点赞请求 → Bloom 过滤器（快速判重，O(1) 无读库）
-         → ZSet（记录用户点赞列表，支持取消与列表查询）
-         → 未命中再回源 MySQL 校验
-         → 写 Redis 后发送 RocketMQ 顺序消息（按 userId 分区）→ 立即返回
-                                          ↓
-                              消费者：内存合并 + 批量 upsert
+# 运行核心单元测试（缓存防穿透/SingleFlight/锁、点赞终态合并与排序、事务消息、MQ 补偿熔断、网关限流键解析）
+mvn test -pl noteflow-gateway,noteflow-note/noteflow-note-biz,noteflow-comment/noteflow-comment-biz -am \
+  -Dtest="LikeUnlikeNoteConsumerTest,NoteDetailCacheManagerTest,NoteServiceImplTest,HeatCalculatorTest,MqRetryJobTest,RateLimiterConfigTest" \
+  -Dsurefire.failIfNoSpecifiedTests=false
 ```
 
-- **顺序消息**：以 `userId` 为分区键，保证同一用户点赞/取消的顺序；消费端按批合并同用户同笔记的重复操作。
-- **消费限流**：Guava RateLimiter 按消息数申请令牌（可热更新阈值），避免突发流量直接打穿数据库。
-- **批量写库与死锁消除**：批量 `INSERT ... ON DUPLICATE KEY UPDATE` 前按联合唯一键 `(user_id, note_id)` 排序，消除多线程交叉加锁。
-
-| 指标 | 同步写库 | 异步（MQ 落库） |
-|---|---|---|
-| 接口平均 RT | 11.7 ms | **6.5 ms（-44%）** |
-| 接口 P95 | 20 ms | **11 ms** |
-
-> 压测中批量 upsert 的唯一索引交叉加锁共触发 **55 次死锁**，按 `(user_id, note_id)` 排序后降为 **0 次**；消费端 `pullInterval` 从 1000ms 调到 0 后，消费能力由 12.8 条/秒提升至 320+ 条/秒。
-
-### 3. 互动计数聚合与对账
-
-- **BufferTrigger 聚合**：点赞、收藏、评论、粉丝数变更先进入缓冲区，按「最多 1000 条」或「约 1 秒」聚合为一次变更，更新 Redis 后再批量落库，把 N 次写合并为 1 次。
-- **XXL-JOB 分片对账**：按日重算「当日有变更的笔记/用户」计数，用 `XxlJobHelper.getShardIndex/getShardTotal` 分片并行处理，校正计数偏差。
-
-### 4. 评论异步写入与补偿
-
-- 评论通过 RocketMQ 异步批量落库，降低同步写库对接口 RT 的影响。
-- 消息发送失败时：Spring Retry 自动重试 → 仍失败则写入失败消息表 `t_mq_send_fail` 持久化 → Spring 定时任务（每 60 秒）扫描补发，降低消息丢失风险。
-
-### 5. 搜索
-
-- Elasticsearch 承载笔记/用户搜索，Canal 监听 MySQL binlog 做增量同步（`noteflow-search` 中的 `CanalClient`）。
-
-## 压测与验证
-
-压测脚本、原始数据与报告都在 `perf/` 目录：
-
-| 想了解 | 打开 |
-|---|---|
-| 全部报告索引（25 份 JMeter 报告） | `perf/reports/index.html` |
-| 缓存 / 并行实验报告 | `perf/docs/01-cache-and-parallel.md` |
-| 点赞链路实验报告 | `perf/docs/02-like.md` |
-| 压测脚本（JMX） | `perf/scripts/` |
-| 造数与工具 | `perf/assets/` |
-
-**实验结论摘要**
-
-- **Bloom vs Roaring**：改用 Roaring Bitmap 反而更慢（平均 RT 11.7→15.0 ms、P95 20→28 ms），因为以 19 位雪花 noteId 作位偏移会使容器稀疏化，最终保留 Bloom。
-- **同步 vs 异步**：异步落库使接口平均 RT 降低 44%、P95 降低 45%；代价是落库有毫秒到秒级延迟，由 MQ 削峰。
-- **消费能力**：瓶颈在拉取间隔而非限流参数；`pull-interval=1000ms` 时 12.8 条/秒，设为 0 后 320+ 条/秒。
-- **幂等与顺序**：同一用户重复点赞、同一条消息重复消费均只落 1 行；快速点赞/取消交替的终态与最后一次操作一致。
-
-## 本地运行
-
-### 依赖中间件
-
-| 组件 | 默认地址 | 说明 |
-|---|---|---|
-| MySQL | `127.0.0.1:3307` | 库名 `noteflow` |
-| Redis | `127.0.0.1:6379` | 需支持 RedisBloom（`BF.*`）模块 |
-| RocketMQ | `127.0.0.1:9876` | NameServer |
-| Nacos | `127.0.0.1:8848` | 命名空间 `noteflow` |
-| Cassandra | `127.0.0.1:9042` | keyspace `noteflow` |
-| Elasticsearch | `127.0.0.1:9200` | 搜索模块使用 |
-| MinIO / OSS | - | 图片存储 |
-| XXL-JOB | - | 数据对账调度 |
-
-### 启动步骤
-
-1. 初始化各中间件，导入数据库表结构；Nacos 中创建命名空间 `noteflow` 并按需发布配置（如 `noteflow-note-dev.yaml` 的限流参数）。
-2. 各服务的本地配置位于 `src/main/resources/config/application-dev.yml`（含数据库口令，不随仓库提交），可从 `application.yml` 的默认值复制模板后填写。
-3. 编译：`mvn clean install -DskipTests`
-4. 按依赖顺序启动：`user` → `kv` → `note` → `count` → `comment` → `user-relation` → `search` → `oss` → `auth` → `gateway`（`data-align`、`distributed-id-generator` 按需启动）。
-
-### 可调参数（`application.yml`，可在 `application-dev.yml` 覆盖）
+### 3. 启动顺序与关键开关
+- 推荐启动顺序：`user` → `kv` → `note` → `count` → `comment` → `user-relation` → `search` → `oss` → `auth` → `gateway`（`data-align`、`distributed-id-generator` 按需）。
+- 笔记服务压测/运行开关（`noteflow-note-biz/src/main/resources/config/application.yml`，可在 `application-dev.yml` 覆盖）：
 
 ```yaml
 noteflow:
   note:
     cache-mode: level2         # none | redis | level2
-    parallel: true             # 详情接口是否并行调用下游
+    parallel: true             # 详情是否并行调用下游（独立 noteDetailExecutor）
     like-check: bloom          # bloom | bitmap
-    like-mode: async           # async | sync（sync 仅压测对照用）
+    like-mode: async           # async | sync（sync 仅压测对照）
     consumer:
-      rate-limit: 5000         # 每秒令牌数，支持 Nacos 动态调整
+      rate-limit: 5000         # 每秒令牌数，支持 Nacos 热更新
       rate-limit-mode: per-message
       batch-size: 30
       pull-interval: 0
-```
-
-## 目录结构
-
-```
-noteflow/
-├── noteflow-gateway/            # 网关
-├── noteflow-framework/          # 公共组件（common / 上下文 / 操作日志 / Jackson）
-├── noteflow-note/               # 笔记（核心：详情缓存、点赞、收藏、评论数）
-├── noteflow-user/               # 用户
-├── noteflow-kv/                 # Cassandra 文本存储
-├── noteflow-count/              # 计数聚合（BufferTrigger）
-├── noteflow-comment/            # 评论（异步写入 + 重试补偿）
-├── noteflow-search/             # ES 搜索 + Canal 同步
-├── noteflow-data-align/         # XXL-JOB 计数对账
-├── noteflow-user-relation/      # 关注关系
-├── noteflow-oss/                # 对象存储
-├── noteflow-auth/               # 认证
-├── noteflow-distributed-id-generator/  # 分布式 ID
-├── perf/                        # 压测脚本、报告与证据
-└── pom.xml
 ```
