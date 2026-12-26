@@ -1,0 +1,161 @@
+@import "tailwindcss";
+
+/**
+ * NoteFlow 奶油黑咖（Warm Neutrals / Espresso）设计令牌
+ * - 暖纸白画布 (#FDFCFA)、燕麦米柔底 (#F4F0EA)、暖黑咖主色 (#2C2623)
+ * - 去边框透明画框 + 16px–28px 有机大圆角 + 陶土橘点赞 / 蜂蜜金收藏克制点缀
+ */
+:root {
+  --nf-canvas: #fdfcfa;
+  --nf-surface: #ffffff;
+  --nf-surface-subtle: #f4f0ea;
+  --nf-surface-hover: #eae4db;
+  --nf-border: #ebe5dc;
+  --nf-ink: #231f1d;
+  --nf-ink-secondary: #635c56;
+  --nf-ink-muted: #a19991;
+  --nf-brand: #2c2623;
+  --nf-brand-hover: #171412;
+  --nf-brand-soft: #efeae3;
+  --nf-brand-text: #2c2623;
+  --nf-like: #d96b43;
+  --nf-like-soft: #fdf2ed;
+  --nf-collect: #c68e28;
+  --nf-collect-soft: #fbf5e7;
+  --nf-danger: #c2413b;
+  --nf-danger-soft: #fdf0ef;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--nf-canvas);
+  color: var(--nf-ink);
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB",
+    "Microsoft YaHei", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* 主按钮：暖黑咖全圆角胶囊 */
+.nf-btn-brand {
+  background-color: var(--nf-brand);
+  color: #ffffff;
+  transition: background-color 160ms ease, transform 120ms ease, box-shadow 180ms ease;
+}
+
+.nf-btn-brand:hover:not(:disabled) {
+  background-color: var(--nf-brand-hover);
+  box-shadow: 0 8px 20px -10px rgba(44, 38, 35, 0.55);
+}
+
+.nf-btn-brand:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.nf-btn-brand:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* 燕麦米次级按钮 */
+.nf-btn-subtle {
+  background-color: var(--nf-surface-subtle);
+  color: var(--nf-ink);
+  transition: background-color 150ms ease, color 150ms ease, transform 120ms ease;
+}
+
+.nf-btn-subtle:hover:not(:disabled) {
+  background-color: var(--nf-surface-hover);
+}
+
+.nf-btn-subtle:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+/* 去边框透明画框瀑布流 */
+.nf-masonry {
+  column-count: 2;
+  column-gap: 18px;
+}
+
+@media (min-width: 768px) {
+  .nf-masonry {
+    column-count: 3;
+    column-gap: 20px;
+  }
+}
+
+@media (min-width: 1200px) {
+  .nf-masonry {
+    column-count: 4;
+    column-gap: 22px;
+  }
+}
+
+.nf-note-card {
+  break-inside: avoid;
+  margin-bottom: 24px;
+}
+
+.nf-cover-frame {
+  border-radius: 16px;
+  overflow: hidden;
+  background-color: var(--nf-surface-subtle);
+  position: relative;
+  transition: box-shadow 220ms ease;
+}
+
+.nf-note-card:hover .nf-cover-frame {
+  box-shadow: 0 14px 30px -16px rgba(35, 31, 29, 0.22);
+}
+
+.nf-cover-img {
+  width: 100%;
+  display: block;
+  object-fit: cover;
+  transition: transform 360ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.nf-note-card:hover .nf-cover-img {
+  transform: scale(1.03);
+}
+
+/* 搜索高亮词样式（暖燕麦底 + 陶土橘字） */
+.nf-highlight-mark {
+  background-color: var(--nf-like-soft);
+  color: var(--nf-like);
+  font-weight: 600;
+  padding: 0 2px;
+  border-radius: 4px;
+}
+
+/* 隐藏横向滚动条 */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* 克制柔和滚动条 */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(161, 153, 145, 0.32);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(99, 92, 86, 0.48);
+}

@@ -29,6 +29,11 @@ perf/reports/**/sbadmin2-*/
 perf/reports/**/content/
 perf/reports/*/*/index.html
 
+# ---------- 前端产物与本地环境 ----------
+noteflow-web/node_modules/
+noteflow-web/dist/
+noteflow-web/.env.local
+
 # ---------- 其他 ----------
 .DS_Store
 Thumbs.db

@@ -98,6 +98,7 @@ flowchart LR
 | `noteflow-search` | 8090 | 搜索：Elasticsearch 检索 + Canal 增量同步 |
 | `noteflow-comment` | 8091 | 评论：二级评论、热度计算、异步落库与失败表补偿 |
 | `noteflow-framework` | - | 公共组件：通用返回/异常、上下文透传、操作日志、Jackson |
+| `noteflow-web` | 5173 | Web 前端：Vue 3 + TS + Vite + Tailwind CSS v4 配套社区客户端（经 `/api` 代理至网关 8000） |
 
 ---
 
@@ -136,4 +137,18 @@ noteflow:
       rate-limit-mode: per-message
       batch-size: 30
       pull-interval: 0
+```
+
+### 4. 启动配套 Web 前端（`noteflow-web`）
+
+> 需 Node.js 20+（推荐 22 LTS）。默认通过 Vite 开发代理将 `/api/*` 转发至网关 `http://127.0.0.1:8000`，如需修改网关地址可复制 [`noteflow-web/.env.example`](noteflow-web/.env.example) 为 `.env.local`。完整前端架构、奶油黑咖设计规范与端到端联调归档见 [`noteflow-web/README.md`](noteflow-web/README.md)。
+
+```bash
+cd noteflow-web
+npm install
+npm run dev          # 启动本地开发服务器 (http://localhost:5173)
+
+# 类型检查与生产构建
+npx vue-tsc --noEmit
+npm run build
 ```
