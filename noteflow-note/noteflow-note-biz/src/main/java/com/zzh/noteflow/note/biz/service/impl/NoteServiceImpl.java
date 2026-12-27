@@ -429,12 +429,12 @@ public class NoteServiceImpl implements NoteService {
         // 话题
         Long topicId = updateNoteReqDTO.getTopicId();
         String topicName = null;
-        if(Objects.nonNull(topicId)){
-            topicName= topicDOMapper.selectNameByPrimaryKey(topicId);
-        }
-        // 判断一下提交的话题, 是否是真实存在的
-        if ((StringUtils.isBlank(topicName))){
-            throw new BizException(ResponseCodeEnum.TOPIC_NOT_FOUND);
+        if (Objects.nonNull(topicId)) {
+            topicName = topicDOMapper.selectNameByPrimaryKey(topicId);
+            // 判断一下提交的话题, 是否是真实存在的
+            if (StringUtils.isBlank(topicName)) {
+                throw new BizException(ResponseCodeEnum.TOPIC_NOT_FOUND);
+            }
         }
 
         // 删除 Redis 缓存
@@ -641,9 +641,13 @@ public class NoteServiceImpl implements NoteService {
             throw new BizException(ResponseCodeEnum.NOTE_CANT_VISIBLE_ONLY_ME);
         }
 
-        // 删除 Redis 缓存
+        // 删除 Redis 缓存（笔记详情 + 个人主页公开笔记列表）
         String noteDetailRedisKey = RedisKeyConstants.buildNoteDetailKey(noteId);
-        redisTemplate.delete(noteDetailRedisKey);
+        String publishedNoteListRedisKey = RedisKeyConstants.buildPublishedNoteListKey(currUserId);
+        redisTemplate.delete(Arrays.asList(noteDetailRedisKey, publishedNoteListRedisKey));
+
+        // 延迟双删，避免并发读回填旧的公开列表缓存
+        sendDelayDeleteRedisNoteCacheMQ(Arrays.asList(noteId, currUserId));
 
         // 同步发送广播模式 MQ，将所有实例中的本地缓存都删除掉
         rocketMQTemplate.syncSend(MQConstants.TOPIC_DELETE_NOTE_LOCAL_CACHE, noteId);
@@ -1261,12 +1265,15 @@ public class NoteServiceImpl implements NoteService {
         Long userId = findPublishedNoteListReqDTO.getUserId();
         // 游标
         Long cursor = findPublishedNoteListReqDTO.getCursor();
+        // 判断是否为作者本人查询：本人可看到私密笔记，且绝不读写共享的公开列表 Redis 缓存，防止隐私泄露
+        Long loginUserId = LoginUserContextHolder.getUserId();
+        boolean isAuthor = Objects.nonNull(loginUserId) && Objects.equals(loginUserId, userId);
 
-        // 优先查询缓存
+        // 优先查询缓存（仅他人/游客查第一页走公开缓存）
         // 构建 Redis Key
         String publishedNoteListRedisKey = RedisKeyConstants.buildPublishedNoteListKey(userId);
-        // 若游标为空，表示查询的是第一页
-        if(Objects.isNull(cursor)){
+        // 若非作者本人且游标为空，表示查询的是公开列表第一页
+        if (!isAuthor && Objects.isNull(cursor)) {
             String publishedNoteListJson = redisTemplate.opsForValue().get(publishedNoteListRedisKey);
             if(StringUtils.isNotBlank(publishedNoteListJson)){
                 try {
@@ -1296,8 +1303,8 @@ public class NoteServiceImpl implements NoteService {
             }
         }
 
-        // 缓存无，则查询数据库
-        List<NoteDO> noteDOS = noteDOMapper.selectPublishedNoteListByUserIdAndCursor(userId, cursor);
+        // 缓存无（或作者本人查询），则查询数据库
+        List<NoteDO> noteDOS = noteDOMapper.selectPublishedNoteListByUserIdAndCursor(userId, cursor, isAuthor);
 
         // 返参 VO
         FindPublishedNoteListRspVO findPublishedNoteListRspVO = null;
@@ -1364,16 +1371,19 @@ public class NoteServiceImpl implements NoteService {
             // 过滤出最早发布的笔记 ID，充当下一页的游标
             Optional<Long> earliestNoteId = noteDOS.stream().map(NoteDO::getId).min(Long::compareTo);
 
+            // 仅非作者本人查询第一页时，将公开笔记同步到共享 Redis 缓存（先序列化写入缓存，再填充当前登录用户点赞态）
+            if (!isAuthor && Objects.isNull(cursor)) {
+                syncFirstPagePublishedNoteList2Redis(noteVOS, publishedNoteListRedisKey);
+            }
+
+            // 批量获取当前登录用户对笔记的点赞状态
+            batchGetAndSetNoteIsLiked(noteVOS);
+
             // 构建返回结果：笔记列表 + 下一页游标（最早的ID = 下一页开始位置）
             findPublishedNoteListRspVO = FindPublishedNoteListRspVO.builder()
                     .notes(noteVOS)
                     .nextCursor(earliestNoteId.orElse(null))
                     .build();
-
-            // 同步第一页已发布笔记到 Redis
-            if (Objects.isNull(cursor)) {
-                syncFirstPagePublishedNoteList2Redis(noteVOS, publishedNoteListRedisKey);
-            }
         }
 
         return Response.success(findPublishedNoteListRspVO);
@@ -1570,12 +1580,14 @@ public class NoteServiceImpl implements NoteService {
      */
     private void syncFirstPagePublishedNoteList2Redis(List<NoteItemRspVO> noteVOS, String publishedNoteListRedisKey) {
         if (CollUtil.isEmpty(noteVOS)) return;
+        // 先在当前线程序列化，避免后续填充当前登录用户点赞态与异步线程产生竞态
+        String noteVOsJson = JsonUtils.toJsonString(noteVOS);
         // 异步同步缓存
         threadPoolTaskExecutor.submit(() -> {
             // 过期时间，一小时以内（保底30分钟+随机秒数）
             long expireSeconds = 60*30 + RandomUtil.randomInt(60*30);
             redisTemplate.opsForValue()
-                    .set(publishedNoteListRedisKey, JsonUtils.toJsonString(noteVOS), expireSeconds, TimeUnit.SECONDS);
+                    .set(publishedNoteListRedisKey, noteVOsJson, expireSeconds, TimeUnit.SECONDS);
         });
     }
 

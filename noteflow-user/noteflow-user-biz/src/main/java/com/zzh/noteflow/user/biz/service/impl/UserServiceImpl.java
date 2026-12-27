@@ -592,7 +592,7 @@ public class UserServiceImpl implements UserService {
         // 1. 优先查本地缓存
         if(!Objects.equals(userId, LoginUserContextHolder.getUserId())){// 如果是用户本人查看自己的主页，则不走本地缓存（对本人保证实时性）
             FindUserProfileRspVO userProfileLocalCache = PROFILE_LOCAL_CACHE.getIfPresent(userId);
-            if (Objects.nonNull(userProfileLocalCache)) {
+            if (Objects.nonNull(userProfileLocalCache) && Objects.nonNull(userProfileLocalCache.getUserId())) {
                 log.info("## 用户主页信息命中本地缓存: {}", JsonUtils.toJsonString(userProfileLocalCache));
                 return Response.success(userProfileLocalCache);
             }
@@ -605,17 +605,21 @@ public class UserServiceImpl implements UserService {
 
         if (StringUtils.isNotBlank(userProfileJson)) {
             FindUserProfileRspVO findUserProfileRspVO = JsonUtils.parseObject(userProfileJson, FindUserProfileRspVO.class);
-            // 异步同步到本地缓存
-            syncUserProfile2LocalCache(userId, findUserProfileRspVO);
-            // 如果是博主本人查看，保证计数的实时性
-            authorGetActualCountData(userId, findUserProfileRspVO);
+            // 兼容历史缺失 userId 的脏缓存：若 userId 为空，则穿透回源 DB 并覆写缓存
+            if (Objects.nonNull(findUserProfileRspVO) && Objects.nonNull(findUserProfileRspVO.getUserId())) {
+                // 异步同步到本地缓存
+                syncUserProfile2LocalCache(userId, findUserProfileRspVO);
+                // 如果是博主本人查看，保证计数的实时性
+                authorGetActualCountData(userId, findUserProfileRspVO);
 
-            return Response.success(findUserProfileRspVO);
+                return Response.success(findUserProfileRspVO);
+            }
         }
 
         // 3. 若 Redis 中无缓存，再查询数据库
         LambdaQueryWrapper<UserDO> querywrapper = new LambdaQueryWrapper<>();
-        querywrapper.select(UserDO::getAvatar, UserDO::getNickname, UserDO::getNoteflowId, UserDO::getSex, UserDO::getIntroduction)
+        querywrapper.select(UserDO::getId, UserDO::getAvatar, UserDO::getNickname, UserDO::getNoteflowId,
+                        UserDO::getSex, UserDO::getBirthday, UserDO::getIntroduction)
                 .eq(UserDO::getId, userId);
         UserDO userDO = userDOMapper.selectOne(querywrapper);
 
@@ -625,7 +629,7 @@ public class UserServiceImpl implements UserService {
 
         // 构建返参 VO
         FindUserProfileRspVO findUserProfileRspVO = FindUserProfileRspVO.builder()
-                .userId(userDO.getId())
+                .userId(Objects.nonNull(userDO.getId()) ? userDO.getId() : userId)
                 .avatar(userDO.getAvatar())
                 .nickname(userDO.getNickname())
                 .noteflowId(userDO.getNoteflowId())

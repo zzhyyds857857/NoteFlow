@@ -326,19 +326,8 @@ public class RelationServiceImpl implements RelationService {
                 // 提取所有用户 ID 到集合中 简单类型序列化是直接转为字符串所以反序列化结果就是原始值
                 List<Long> userIds = followingUserIdsSet.stream().map(object -> Long.valueOf(object.toString())).toList();
 
-                // RPC: 批量查询用户信息
-                List<FindUserByIdRspVO> findUserByIdRspDTOS = userRpcService.findByIds(userIds);
-
-                // 若不为空，DTO 转 VO
-                if(CollUtil.isNotEmpty(findUserByIdRspDTOS)){
-                    findFollowingUserRspVOS = findUserByIdRspDTOS.stream()
-                            .map(findUserByIdRspVO -> FindFollowingUserRspVO.builder()
-                                    .userId(userId)
-                                    .avatar(findUserByIdRspVO.getAvatar())
-                                    .nickname(findUserByIdRspVO.getNickName())
-                                    .introduction(findUserByIdRspVO.getIntroduction())
-                                    .build()).toList();
-                }
+                // RPC: 批量查询用户信息，并将 DTO 转换为 VO 返回
+                findFollowingUserRspVOS = rpcUserServiceAndDTO2VO(userIds, findFollowingUserRspVOS);
             }
         }
         else {

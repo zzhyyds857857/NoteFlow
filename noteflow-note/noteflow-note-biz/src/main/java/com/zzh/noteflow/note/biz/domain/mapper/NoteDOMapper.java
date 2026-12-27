@@ -19,9 +19,11 @@ public interface NoteDOMapper extends BaseMapper<NoteDO> {
      * 查询个人主页已发布笔记列表
      * @param creatorId
      * @param cursor
+     * @param includePrivate 是否包含仅自己可见的私密笔记（仅作者本人查询时为 true）
      * @return
      */
     List<NoteDO> selectPublishedNoteListByUserIdAndCursor(@Param("creatorId") Long creatorId,
-                                                          @Param("cursor") Long cursor);
+                                                          @Param("cursor") Long cursor,
+                                                          @Param("includePrivate") boolean includePrivate);
 
 }

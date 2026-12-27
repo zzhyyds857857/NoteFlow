@@ -27,7 +27,7 @@ for i = 1, batchSize do
         -- 热度最小评论的值
         local minScore = minEntry[2]
 
-        if score > minScore then
+        if tonumber(score) > tonumber(minScore) then
             -- 如果当前评论的热度大于最小热度，替换掉最小的；否则无视
             redis.call("ZREM", zsetKey, minEntry[1])
             redis.call("ZADD", zsetKey, score, member)

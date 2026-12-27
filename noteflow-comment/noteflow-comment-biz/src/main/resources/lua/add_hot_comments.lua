@@ -22,9 +22,9 @@ for i = 1, #membersScores, 2 do
 
     -- 检查当前 ZSet 的大小是否小于 500 条
     if currentSize < sizeLimit then
-        -- 若是，则添加缓存
-        redis.call('ZADD', zsetKey, score, member)
-        currentSize = currentSize + 1  -- 更新 ZSet 大小
+        -- 若是，则添加缓存（仅当实际新增成员时累加大小，避免重复消费虚增）
+        local added = redis.call('ZADD', zsetKey, score, member)
+        currentSize = currentSize + added
     else
         break  -- 否则，则达到最大限制，停止添加
     end

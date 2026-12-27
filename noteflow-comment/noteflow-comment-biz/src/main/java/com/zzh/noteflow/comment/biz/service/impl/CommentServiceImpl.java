@@ -37,7 +37,6 @@ import com.zzh.noteflow.user.dto.resp.FindUserByIdRspVO;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.logging.log4j.util.Strings;
 import org.apache.rocketmq.client.producer.SendCallback;
 import org.apache.rocketmq.client.producer.SendResult;
 import org.apache.rocketmq.spring.core.RocketMQTemplate;
@@ -95,6 +94,13 @@ public class CommentServiceImpl implements CommentService {
             .maximumSize(10000) // 设置缓存的最大容量为 10000 个条目
             .expireAfterWrite(1, TimeUnit.HOURS) // 设置缓存条目在写入后 1 小时过期
             .build();
+
+    /**
+     * 一级评论按热度降序、同热度按评论 ID 降序排列
+     */
+    private static final Comparator<FindCommentItemRspVO> COMMENT_HEAT_DESC_COMPARATOR = Comparator
+            .comparing(FindCommentItemRspVO::getHeat, Comparator.nullsLast(Comparator.reverseOrder()))
+            .thenComparing(FindCommentItemRspVO::getCommentId, Comparator.nullsLast(Comparator.reverseOrder()));
 
     /**
      * 发布评论
@@ -202,53 +208,37 @@ public class CommentServiceImpl implements CommentService {
 
         // 若 ZSET 缓存存在, 并且查询的是前 50 页的评论
         if (hasKey && offset < 500) {
-            // 按照热度值 获取 ZSET 中所有评论 ID
-            Set<Object> commentIds = redisTemplate.opsForZSet().reverseRangeByScore(commentZSetKey, -Double.MAX_VALUE, Double.MAX_VALUE);
+            // 按照热度值降序分页切片获取 ZSET 中当前页的评论 ID
+            Set<Object> commentIds = redisTemplate.opsForZSet()
+                    .reverseRangeByScore(commentZSetKey, -Double.MAX_VALUE, Double.MAX_VALUE, offset, pageSize);
             if (CollUtil.isNotEmpty(commentIds)) {
-                // Set 转 List
-                List<Object> commentIdList = Lists.newArrayList(commentIds);
-
-                // 先查询本地缓存中的评论详情 Json
-                // 新建一个集合，用于存储本地缓存中不存在的评论 ID
-                List<Long> localCacheExpiredCommentIds = Lists.newArrayList();
-
                 // 构建查询本地缓存的 Key 集合
-                List<Long> localCacheKeys = commentIdList.stream()
+                List<Long> localCacheKeys = commentIds.stream()
                         .map(commentId -> Long.valueOf(commentId.toString()))
                         .toList();
 
-                // 批量查询本地缓存
-                Map<Long, String> commentIdAndDetailJsonMap = LOCAL_CACHE.getAll(localCacheKeys, missingKeys -> {//批量未命中KEY的处理函数
-                    // 没查到的评论ID 记录下来，后面去Redis/DB查
-                    // 对于本地缓存中缺失的 key，返回空字符串
-                    Map<Long, String> missingData = Maps.newHashMap();
-                    missingKeys.forEach(missingKey -> {
-                        // 记录缓存中不存在的评论 ID
-                        localCacheExpiredCommentIds.add(missingKey);
-                        // 不存在的评论详情, 对其 Value 值设置为空字符串
-                        missingData.put(missingKey, Strings.EMPTY);
-                    });
-                    return missingData;
-                });
-
-                // 若 localCacheExpiredCommentIds 的大小不等于 commentIdList 的大小，说明本地缓存中有数据 有可能不完全需要下面查询
-                if (CollUtil.size(localCacheExpiredCommentIds) != commentIdList.size()) {
-                    // 将本地缓存中的评论详情 Json, 转换为实体类，添加到 VO 返参集合中
-                    for (String value : commentIdAndDetailJsonMap.values()) {
-                        if (StringUtils.isBlank(value)) continue;
-                        FindCommentItemRspVO commentRspVO = JsonUtils.parseObject(value, FindCommentItemRspVO.class);
+                // 先查询本地缓存中的评论详情 Json（使用纯只读 getAllPresent，绝不向本地缓存写入空串占位）
+                List<Long> localCacheExpiredCommentIds = Lists.newArrayList();
+                Map<Long, String> commentIdAndDetailJsonMap = LOCAL_CACHE.getAllPresent(localCacheKeys);
+                for (Long commentId : localCacheKeys) {
+                    String commentJson = commentIdAndDetailJsonMap.get(commentId);
+                    if (StringUtils.isNotBlank(commentJson)) {
+                        FindCommentItemRspVO commentRspVO = JsonUtils.parseObject(commentJson, FindCommentItemRspVO.class);
                         commentRspVOS.add(commentRspVO);
+                    } else {
+                        localCacheExpiredCommentIds.add(commentId);
                     }
                 }
 
-                // 若 localCacheExpiredCommentIds 大小等于 0，说明评论详情数据都在本地缓存中，直接响应返参
-                if (CollUtil.size(localCacheExpiredCommentIds) == 0) {
-
+                // 若 localCacheExpiredCommentIds 为空，说明当前页评论详情全部命中本地缓存，直接响应返参
+                if (CollUtil.isEmpty(localCacheExpiredCommentIds)) {
                     // 计数数据需要从 Redis 中查 并设置到对应的 VO 评论实体类中
                     if (CollUtil.isNotEmpty(commentRspVOS)) {
                         setCommentCountData(commentRspVOS, localCacheExpiredCommentIds);
+                        commentRspVOS = commentRspVOS.stream()
+                                .sorted(COMMENT_HEAT_DESC_COMPARATOR)
+                                .collect(Collectors.toList());
                     }
-
 
                     return PageResponse.success(commentRspVOS, pageNo, count, pageSize);
                 }
@@ -261,17 +251,19 @@ public class CommentServiceImpl implements CommentService {
                 // MGET 批量获取评论数据
                 List<Object> commentsJsonList = redisTemplate.opsForValue().multiGet(commentIdKeys);
 
-                // 可能存在部分评论不在缓存中，已经过期被删除，这些评论 ID 需要提取出来，等会查数据库
+                // 可能存在部分评论不在缓存中，已经过期被删除或刚发布未回填，这些评论 ID 需要提取出来查数据库
                 List<Long> expiredCommentIds = Lists.newArrayList();
-                for (int i = 0; i < commentsJsonList.size(); i++) {
-                    String commentJson = (String) commentsJsonList.get(i);
-                    if (Objects.nonNull(commentJson)) {
+                for (int i = 0; i < localCacheExpiredCommentIds.size(); i++) {
+                    Object rawJson = (CollUtil.isNotEmpty(commentsJsonList) && i < commentsJsonList.size())
+                            ? commentsJsonList.get(i) : null;
+                    String commentJson = Objects.nonNull(rawJson) ? rawJson.toString() : null;
+                    if (StringUtils.isNotBlank(commentJson)) {
                         // 缓存中存在的评论 Json，直接转换为 VO 添加到返参集合中
                         FindCommentItemRspVO commentRspVO = JsonUtils.parseObject(commentJson, FindCommentItemRspVO.class);
                         commentRspVOS.add(commentRspVO);
                     } else {
-                        // 评论失效，添加到失效评论列表
-                        expiredCommentIds.add(Long.valueOf(commentIdList.get(i).toString()));
+                        // 评论失效，按 localCacheExpiredCommentIds 对应下标添加到失效评论列表
+                        expiredCommentIds.add(localCacheExpiredCommentIds.get(i));
                     }
                 }
 
@@ -287,13 +279,15 @@ public class CommentServiceImpl implements CommentService {
                 }
             }
 
-            // 按热度值进行降序排列
+            // 按热度值降序、同热度按评论 ID 降序排列
             commentRspVOS = commentRspVOS.stream()
-                    .sorted(Comparator.comparing(FindCommentItemRspVO::getHeat).reversed())
+                    .sorted(COMMENT_HEAT_DESC_COMPARATOR)
                     .collect(Collectors.toList());
 
             // 异步将评论详情，同步到本地缓存
-            syncCommentDetail2LocalCache(commentRspVOS);
+            if (CollUtil.isNotEmpty(commentRspVOS)) {
+                syncCommentDetail2LocalCache(commentRspVOS);
+            }
 
             return PageResponse.success(commentRspVOS, pageNo, count, pageSize);
         }
@@ -362,7 +356,8 @@ public class CommentServiceImpl implements CommentService {
                     Long firstCommentId = firstCommentVO.getCommentId();
                     Map<Object, Object> firstCommentHash = commentIdAndCountMap.get(firstCommentId);
                     if (CollUtil.isNotEmpty(firstCommentHash)) {
-                        Long firstCommentLikeTotal = Long.valueOf(firstCommentHash.get(RedisKeyConstants.FIELD_LIKE_TOTAL).toString());
+                        Object firstCommentLikeTotalObj = firstCommentHash.get(RedisKeyConstants.FIELD_LIKE_TOTAL);
+                        Long firstCommentLikeTotal = Objects.isNull(firstCommentLikeTotalObj) ? 0L : Long.parseLong(firstCommentLikeTotalObj.toString());
                         firstCommentVO.setLikeTotal(firstCommentLikeTotal);
                     }
                 }
@@ -1317,6 +1312,9 @@ public class CommentServiceImpl implements CommentService {
      * @param commentRspVOS
      */
     private void getCommentDataAndSync2Redis(List<CommentDO> oneLevelCommentDOS, Long noteId, List<FindCommentItemRspVO> commentRspVOS) {
+        if (CollUtil.isEmpty(oneLevelCommentDOS)) {
+            return;
+        }
         // 过滤出所有最早回复的二级评论 ID
         List<Long> twoLevelCommentIds = oneLevelCommentDOS.stream()
                 .map(CommentDO::getFirstReplyCommentId)

@@ -1,18 +1,37 @@
 package com.zzh.noteflow.note.biz.service.impl;
 
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.zzh.framework.biz.context.context.LoginUserContextHolder;
 import com.zzh.framework.common.exception.BizException;
 import com.zzh.framework.common.response.Response;
 import com.zzh.framework.common.util.JsonUtils;
+import com.zzh.noteflow.count.vo.FindNoteCountsByIdRspVO;
 import com.zzh.noteflow.note.biz.constant.MQConstants;
+import com.zzh.noteflow.note.biz.constant.RedisKeyConstants;
+import com.zzh.noteflow.note.biz.domain.dataobject.NoteDO;
+import com.zzh.noteflow.note.biz.domain.mapper.NoteDOMapper;
 import com.zzh.noteflow.note.biz.domain.mapper.TopicDOMapper;
+import com.zzh.noteflow.note.biz.enums.NoteStatusEnum;
 import com.zzh.noteflow.note.biz.enums.NoteTypeEnum;
+import com.zzh.noteflow.note.biz.enums.NoteVisibleEnum;
 import com.zzh.noteflow.note.biz.enums.ResponseCodeEnum;
+import com.zzh.noteflow.note.biz.model.dto.FindPublishedNoteListReqDTO;
 import com.zzh.noteflow.note.biz.model.dto.PublishNoteReqDTO;
+import com.zzh.noteflow.note.biz.model.dto.UpdateNoteReqDTO;
+import com.zzh.noteflow.note.biz.model.dto.UpdateNoteVisibleOnlyMeReqDTO;
+import com.zzh.noteflow.note.biz.model.vo.FindPublishedNoteListRspVO;
+import com.zzh.noteflow.note.biz.model.vo.NoteItemRspVO;
+import com.zzh.noteflow.note.biz.rpc.CountRpcService;
 import com.zzh.noteflow.note.biz.rpc.DistributedIdGeneratorRpcService;
+import com.zzh.noteflow.note.biz.rpc.KeyValueRpcService;
+import com.zzh.noteflow.note.biz.rpc.UserRpcService;
+import com.zzh.noteflow.user.dto.resp.FindUserByIdRspVO;
+import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.apache.rocketmq.client.producer.LocalTransactionState;
+import org.apache.rocketmq.client.producer.SendCallback;
 import org.apache.rocketmq.client.producer.TransactionSendResult;
 import org.apache.rocketmq.spring.core.RocketMQTemplate;
 import org.junit.jupiter.api.AfterEach;
@@ -20,20 +39,31 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.data.redis.core.ValueOperations;
+import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.messaging.Message;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
+import org.springframework.test.util.ReflectionTestUtils;
 
+import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 
 /**
- * NoteServiceImpl 事务消息发布单元测试：
- * 验证本地事务回滚时接口正确抛出 NOTE_PUBLISH_FAIL，而不是静默返回成功。
+ * NoteServiceImpl 核心单元测试：
+ * 1. publishNote 事务消息本地回滚/提交行为；
+ * 2. updateNote 允许不传 topicId，传入不存在 topicId 仍抛 TOPIC_NOT_FOUND；
+ * 3. findPublishedNoteList 作者本人直查 DB（含私密笔记）且不读写公开缓存，他人仅看公开笔记并读写公开缓存；
+ * 4. visibleOnlyMe 同步清理笔记详情与个人主页公开列表缓存并发送延时双删 MQ。
  */
 @ExtendWith(MockitoExtension.class)
 class NoteServiceImplTest {
@@ -42,7 +72,28 @@ class NoteServiceImplTest {
     private DistributedIdGeneratorRpcService distributedIdGeneratorRpcService;
 
     @Mock
+    private KeyValueRpcService keyValueRpcService;
+
+    @Mock
     private TopicDOMapper topicDOMapper;
+
+    @Mock
+    private NoteDOMapper noteDOMapper;
+
+    @Mock
+    private UserRpcService userRpcService;
+
+    @Mock
+    private CountRpcService countRpcService;
+
+    @Mock
+    private RedisTemplate<String, String> redisTemplate;
+
+    @Mock
+    private ValueOperations<String, String> valueOperations;
+
+    @Mock
+    private ThreadPoolTaskExecutor threadPoolTaskExecutor;
 
     @Mock
     private RocketMQTemplate rocketMQTemplate;
@@ -51,15 +102,28 @@ class NoteServiceImplTest {
     private NoteServiceImpl noteService;
 
     @BeforeAll
-    static void initJsonUtils() {
+    static void initStatics() {
         ObjectMapper mapper = new ObjectMapper();
         mapper.registerModule(new JavaTimeModule());
         JsonUtils.init(mapper);
+        TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), NoteDO.class);
     }
 
     @BeforeEach
     void setUp() {
         LoginUserContextHolder.setUserId(104L);
+        ReflectionTestUtils.setField(noteService, "likeCheck", "bloom");
+        lenient().when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+        lenient().doAnswer(inv -> {
+            Runnable task = inv.getArgument(0);
+            task.run();
+            return null;
+        }).when(threadPoolTaskExecutor).execute(any(Runnable.class));
+        lenient().when(threadPoolTaskExecutor.submit(any(Runnable.class))).thenAnswer(inv -> {
+            Runnable task = inv.getArgument(0);
+            task.run();
+            return null;
+        });
     }
 
     @AfterEach
@@ -109,5 +173,159 @@ class NoteServiceImplTest {
 
         Response<Void> rsp = noteService.publishNote(req);
         assertTrue(rsp.isSuccess());
+    }
+
+    @Test
+    void updateNote_whenTopicIdIsNull_shouldSucceedWithoutTopicValidation() {
+        Long noteId = 20001L;
+        NoteDO existing = NoteDO.builder()
+                .id(noteId)
+                .creatorId(104L)
+                .status(NoteStatusEnum.NORMAL.getCode())
+                .contentUuid("uuid-20001")
+                .build();
+        when(noteDOMapper.selectById(noteId)).thenReturn(existing);
+        when(noteDOMapper.selectOne(any())).thenReturn(existing);
+        when(keyValueRpcService.saveNoteContent("uuid-20001", "更新后的正文")).thenReturn(true);
+
+        UpdateNoteReqDTO req = UpdateNoteReqDTO.builder()
+                .id(noteId)
+                .type(NoteTypeEnum.IMAGE_TEXT.getCode())
+                .imgUris(List.of("https://cdn.example.com/new.png"))
+                .title("无话题更新标题")
+                .content("更新后的正文")
+                .topicId(null)
+                .build();
+
+        Response<Void> rsp = noteService.updateNote(req);
+
+        assertTrue(rsp.isSuccess());
+        verify(topicDOMapper, never()).selectNameByPrimaryKey(anyLong());
+        verify(noteDOMapper).updateById(any(NoteDO.class));
+        verify(keyValueRpcService).saveNoteContent("uuid-20001", "更新后的正文");
+    }
+
+    @Test
+    void updateNote_whenTopicIdProvidedButNotFound_shouldThrowTopicNotFound() {
+        Long noteId = 20002L;
+        NoteDO existing = NoteDO.builder()
+                .id(noteId)
+                .creatorId(104L)
+                .status(NoteStatusEnum.NORMAL.getCode())
+                .build();
+        when(noteDOMapper.selectById(noteId)).thenReturn(existing);
+        when(topicDOMapper.selectNameByPrimaryKey(999L)).thenReturn(null);
+
+        UpdateNoteReqDTO req = UpdateNoteReqDTO.builder()
+                .id(noteId)
+                .type(NoteTypeEnum.IMAGE_TEXT.getCode())
+                .imgUris(List.of("https://cdn.example.com/1.png"))
+                .title("非法话题更新")
+                .content("正文")
+                .topicId(999L)
+                .build();
+
+        BizException ex = assertThrows(BizException.class, () -> noteService.updateNote(req));
+        assertEquals(ResponseCodeEnum.TOPIC_NOT_FOUND.getErrorCode(), ex.getErrorCode());
+        verify(noteDOMapper, never()).updateById(any(NoteDO.class));
+    }
+
+    @Test
+    void findPublishedNoteList_whenAuthorQueriesOwnProfile_shouldIncludePrivateAndNeverTouchPublicCache() {
+        Long authorId = 104L;
+        LoginUserContextHolder.setUserId(authorId);
+
+        NoteDO publicNote = NoteDO.builder()
+                .id(30002L).creatorId(authorId).title("公开笔记").type(NoteTypeEnum.IMAGE_TEXT.getCode())
+                .imgUris("https://cdn.example.com/pub.png").visible(NoteVisibleEnum.PUBLIC.getCode()).build();
+        NoteDO privateNote = NoteDO.builder()
+                .id(30001L).creatorId(authorId).title("仅自己可见笔记").type(NoteTypeEnum.IMAGE_TEXT.getCode())
+                .imgUris("https://cdn.example.com/priv.png").visible(NoteVisibleEnum.PRIVATE.getCode()).build();
+
+        when(noteDOMapper.selectPublishedNoteListByUserIdAndCursor(authorId, null, true))
+                .thenReturn(List.of(publicNote, privateNote));
+        when(userRpcService.findById(authorId)).thenReturn(
+                FindUserByIdRspVO.builder().id(authorId).nickName("作者").avatar("https://cdn.example.com/u.png").build());
+        when(countRpcService.findByNoteIds(List.of(30002L, 30001L))).thenReturn(List.of(
+                FindNoteCountsByIdRspVO.builder().noteId(30002L).likeTotal(3L).build(),
+                FindNoteCountsByIdRspVO.builder().noteId(30001L).likeTotal(0L).build()
+        ));
+        // 模拟布隆返回均未点赞：[1, 0, 0]
+        when(redisTemplate.execute(any(RedisScript.class), anyList(), eq(30002L), eq(30001L)))
+                .thenReturn(List.of(1L, 0L, 0L));
+
+        Response<FindPublishedNoteListRspVO> rsp = noteService.findPublishedNoteList(
+                FindPublishedNoteListReqDTO.builder().userId(authorId).cursor(null).build());
+
+        assertTrue(rsp.isSuccess());
+        assertNotNull(rsp.getData());
+        assertEquals(2, rsp.getData().getNotes().size());
+        assertEquals(List.of(30002L, 30001L),
+                rsp.getData().getNotes().stream().map(NoteItemRspVO::getNoteId).toList());
+        assertEquals(30001L, rsp.getData().getNextCursor());
+
+        // 严格校验：作者查自己主页绝不读、也绝不写共享公开列表 Redis 缓存
+        verify(valueOperations, never()).get(RedisKeyConstants.buildPublishedNoteListKey(authorId));
+        verify(valueOperations, never()).set(eq(RedisKeyConstants.buildPublishedNoteListKey(authorId)), anyString(), anyLong(), any(TimeUnit.class));
+    }
+
+    @Test
+    void findPublishedNoteList_whenVisitorQueriesFirstPageCacheMiss_shouldQueryPublicOnlyAndWritePublicCache() throws Exception {
+        Long authorId = 104L;
+        Long visitorId = 205L;
+        LoginUserContextHolder.setUserId(visitorId);
+        String publicCacheKey = RedisKeyConstants.buildPublishedNoteListKey(authorId);
+
+        when(valueOperations.get(publicCacheKey)).thenReturn(null);
+        NoteDO publicNote = NoteDO.builder()
+                .id(30002L).creatorId(authorId).title("公开笔记").type(NoteTypeEnum.IMAGE_TEXT.getCode())
+                .imgUris("https://cdn.example.com/pub.png").visible(NoteVisibleEnum.PUBLIC.getCode()).build();
+        when(noteDOMapper.selectPublishedNoteListByUserIdAndCursor(authorId, null, false))
+                .thenReturn(List.of(publicNote));
+        when(userRpcService.findById(authorId)).thenReturn(
+                FindUserByIdRspVO.builder().id(authorId).nickName("作者").avatar("https://cdn.example.com/u.png").build());
+        when(countRpcService.findByNoteIds(List.of(30002L))).thenReturn(List.of(
+                FindNoteCountsByIdRspVO.builder().noteId(30002L).likeTotal(5L).build()
+        ));
+        when(redisTemplate.execute(any(RedisScript.class), anyList(), eq(30002L)))
+                .thenReturn(List.of(1L, 0L));
+
+        Response<FindPublishedNoteListRspVO> rsp = noteService.findPublishedNoteList(
+                FindPublishedNoteListReqDTO.builder().userId(authorId).cursor(null).build());
+
+        assertTrue(rsp.isSuccess());
+        assertEquals(1, rsp.getData().getNotes().size());
+        assertEquals(30002L, rsp.getData().getNotes().get(0).getNoteId());
+
+        ArgumentCaptor<String> jsonCaptor = ArgumentCaptor.forClass(String.class);
+        verify(valueOperations).set(eq(publicCacheKey), jsonCaptor.capture(), anyLong(), eq(TimeUnit.SECONDS));
+        List<NoteItemRspVO> cachedList = JsonUtils.parseList(jsonCaptor.getValue(), NoteItemRspVO.class);
+        assertEquals(1, cachedList.size());
+        assertEquals(Boolean.FALSE, cachedList.get(0).getIsLiked());
+    }
+
+    @Test
+    void visibleOnlyMe_shouldDeleteNoteDetailAndPublishedNoteListCacheAndSendDelayMq() {
+        Long noteId = 30005L;
+        Long authorId = 104L;
+        LoginUserContextHolder.setUserId(authorId);
+
+        when(noteDOMapper.selectById(noteId)).thenReturn(NoteDO.builder().id(noteId).creatorId(authorId).build());
+        when(noteDOMapper.update(any(NoteDO.class), any())).thenReturn(1);
+
+        Response<Void> rsp = noteService.visibleOnlyMe(UpdateNoteVisibleOnlyMeReqDTO.builder().id(noteId).build());
+
+        assertTrue(rsp.isSuccess());
+        verify(redisTemplate).delete(Arrays.asList(
+                RedisKeyConstants.buildNoteDetailKey(noteId),
+                RedisKeyConstants.buildPublishedNoteListKey(authorId)
+        ));
+        verify(rocketMQTemplate).asyncSend(
+                eq(MQConstants.TOPIC_DELAY_DELETE_NOTE_REDIS_CACHE),
+                any(Message.class),
+                any(SendCallback.class),
+                eq(3000L),
+                eq(1));
+        verify(rocketMQTemplate).syncSend(MQConstants.TOPIC_DELETE_NOTE_LOCAL_CACHE, noteId);
     }
 }

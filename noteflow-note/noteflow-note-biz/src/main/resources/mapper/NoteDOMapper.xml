@@ -4,7 +4,10 @@
 
     <select id="selectPublishedNoteListByUserIdAndCursor" resultType="com.zzh.noteflow.note.biz.domain.dataobject.NoteDO">
         select id, title, creator_id, is_top, type, img_uris, video_uri from t_note
-        where creator_id = #{creatorId} and visible = 0 and status = 1
+        where creator_id = #{creatorId} and status = 1
+        <if test="!includePrivate">
+            and visible = 0
+        </if>
         <if test="cursor != null">
             <![CDATA[ and id < #{cursor} ]]> -- <![CDATA[ ]]> 就是个 XML 保护壳，防止符号 小于符号 被 XML 当成标签解析
         </if>

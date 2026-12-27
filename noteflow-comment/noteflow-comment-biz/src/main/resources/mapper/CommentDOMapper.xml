@@ -49,7 +49,7 @@
         select id, user_id, content_uuid, is_content_empty, image_url, like_total,
                is_top, create_time, first_reply_comment_id, child_comment_total,heat
         from t_comment
-        where note_id = #{noteId} and level = 1 order by heat desc
+        where note_id = #{noteId} and level = 1 order by heat desc, id desc
         limit #{offset}, #{pageSize}
     </select>
 
@@ -66,7 +66,7 @@
     <select id="selectHeatComments" resultType="com.zzh.noteflow.comment.biz.domain.dataobject.CommentDO">
         select id, heat
         from t_comment
-        where note_id = #{noteId} and level = 1 order by heat desc limit 500
+        where note_id = #{noteId} and level = 1 order by heat desc, id desc limit 500
     </select>
 
     <select id="selectChildCommentTotalById" resultType="java.lang.Long">
