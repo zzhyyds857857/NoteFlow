@@ -148,8 +148,9 @@ public class OneLevelCommentFirstReplyCommentIdUpdateConsumer implements RocketM
                 // 构建 Redis Key
                 String key = RedisKeyConstants.buildHaveFirstReplyCommentKey(needSyncCommentId);
 
-                // 批量设置值并指定过期时间（5小时以内）
-                valueOperations.set(key, 1, RandomUtil.randomInt(5 * 60 * 60), TimeUnit.SECONDS);
+                // 批量设置值并指定过期时间（保底 1 小时 + 随机 4 小时，避免随机到 0 触发 SETEX 报错）
+                long expireTime = 60 * 60 + RandomUtil.randomInt(4 * 60 * 60);
+                valueOperations.set(key, 1, expireTime, TimeUnit.SECONDS);
             });
             return null;
         });

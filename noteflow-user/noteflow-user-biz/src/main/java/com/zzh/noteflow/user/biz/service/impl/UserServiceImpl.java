@@ -3,8 +3,6 @@ package com.zzh.noteflow.user.biz.service.impl;
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.RandomUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.github.benmanes.caffeine.cache.Cache;
-import com.github.benmanes.caffeine.cache.Caffeine;
 import com.google.common.base.Preconditions;
 import com.google.common.collect.Lists;
 import com.zzh.framework.biz.context.context.LoginUserContextHolder;
@@ -17,6 +15,7 @@ import com.zzh.framework.common.util.JsonUtils;
 import com.zzh.framework.common.util.NumberUtils;
 import com.zzh.framework.common.util.ParamUtils;
 import com.zzh.noteflow.count.vo.FindUserCountsByIdRspVO;
+import com.zzh.noteflow.user.biz.cache.UserCacheManager;
 import com.zzh.noteflow.user.biz.constant.MQConstants;
 import com.zzh.noteflow.user.biz.model.dto.FindUserProfileReqDTO;
 import com.zzh.noteflow.user.biz.model.vo.FindUserProfileRspVO;
@@ -85,24 +84,8 @@ public class UserServiceImpl implements UserService {
     private CountRpcService countRpcService;
     @Resource
     private RocketMQTemplate rocketMQTemplate;
-
-    /**
-     * 用户信息本地缓存
-     */
-    private static final Cache<Long, FindUserByIdRspVO> LOCAL_CACHE = Caffeine.newBuilder()
-            .initialCapacity(10000) // 设置初始容量为 10000 个条目
-            .maximumSize(10000) // 设置缓存的最大容量为 10000 个条目
-            .expireAfterWrite(1, TimeUnit.HOURS) // 设置缓存条目在写入后 1 小时过期
-            .build();
-
-    /**
-     * 用户主页信息本地缓存
-     */
-    private static final Cache<Long, FindUserProfileRspVO> PROFILE_LOCAL_CACHE = Caffeine.newBuilder()
-            .initialCapacity(10000) // 设置初始容量为 10000 个条目
-            .maximumSize(10000) // 设置缓存的最大容量为 10000 个条目
-            .expireAfterWrite(5, TimeUnit.MINUTES) // 设置缓存条目在写入后 5 分钟过期
-            .build();
+    @Resource
+    private UserCacheManager userCacheManager;
 
 
     /**
@@ -206,7 +189,8 @@ public class UserServiceImpl implements UserService {
 
         if (needUpdate) {//true，执行更新
 
-            // 删除用户缓存
+            // 删除用户本地与 Redis 缓存
+            userCacheManager.invalidateUser(userId);
             deleteUserRedisCache(userId);
 
             // 更新用户信息
@@ -395,7 +379,7 @@ public class UserServiceImpl implements UserService {
         Long userId = findUserByIdReqDTO.getId();
 
         // 先从本地缓存中查询
-        FindUserByIdRspVO findUserByIdRspVOLocalCache = LOCAL_CACHE.getIfPresent(userId);
+        FindUserByIdRspVO findUserByIdRspVOLocalCache = userCacheManager.getUserInfo(userId);
         if (Objects.nonNull(findUserByIdRspVOLocalCache)) {
             log.info("==> 命中了本地缓存；{}", findUserByIdRspVOLocalCache);
             return Response.success(findUserByIdRspVOLocalCache);
@@ -415,7 +399,7 @@ public class UserServiceImpl implements UserService {
             threadPoolTaskExecutor.submit(()->{//submit提交任务后会立即返回一个 Future 对象
                 if(Objects.nonNull(findUserByIdRspVO)){
                     // 写入本地缓存
-                    LOCAL_CACHE.put(userId, findUserByIdRspVO);
+                    userCacheManager.putUserInfo(userId, findUserByIdRspVO);
                 }
             });
             return Response.success(findUserByIdRspVO);
@@ -591,7 +575,7 @@ public class UserServiceImpl implements UserService {
 
         // 1. 优先查本地缓存
         if(!Objects.equals(userId, LoginUserContextHolder.getUserId())){// 如果是用户本人查看自己的主页，则不走本地缓存（对本人保证实时性）
-            FindUserProfileRspVO userProfileLocalCache = PROFILE_LOCAL_CACHE.getIfPresent(userId);
+            FindUserProfileRspVO userProfileLocalCache = userCacheManager.getUserProfile(userId);
             if (Objects.nonNull(userProfileLocalCache) && Objects.nonNull(userProfileLocalCache.getUserId())) {
                 log.info("## 用户主页信息命中本地缓存: {}", JsonUtils.toJsonString(userProfileLocalCache));
                 return Response.success(userProfileLocalCache);
@@ -700,7 +684,7 @@ public class UserServiceImpl implements UserService {
      */
     private void syncUserProfile2LocalCache(Long userId, FindUserProfileRspVO findUserProfileRspVO) {
         threadPoolTaskExecutor.submit(() -> {
-            PROFILE_LOCAL_CACHE.put(userId, findUserProfileRspVO);
+            userCacheManager.putUserProfile(userId, findUserProfileRspVO);
         });
     }
 

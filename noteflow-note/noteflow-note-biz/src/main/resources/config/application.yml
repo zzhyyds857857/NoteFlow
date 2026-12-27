@@ -4,6 +4,13 @@ server:
 spring:
   profiles:
     active: dev # 默认激活 dev 本地开发环境
+  cloud:
+    openfeign:
+      client:
+        config:
+          default:
+            connect-timeout: 2000 # Feign 建立连接超时时间（ms）
+            read-timeout: 3000    # Feign 读取响应超时时间（ms）
 storage:
   type: aliyun # 对象存储类型
 

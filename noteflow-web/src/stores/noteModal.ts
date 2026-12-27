@@ -1,13 +1,14 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import type { EntityId } from '@/types/common'
-import type { NoteCardModel } from '@/types/note'
+import type { NoteCardModel, NoteVisible } from '@/types/note'
 
 export interface NoteSyncPatch {
   noteId: EntityId
   deleted?: boolean
   likeDelta?: number
   isLiked?: boolean
+  visible?: NoteVisible
 }
 
 /**

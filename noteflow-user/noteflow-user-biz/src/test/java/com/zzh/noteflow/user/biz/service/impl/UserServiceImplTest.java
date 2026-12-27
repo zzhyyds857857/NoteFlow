@@ -4,12 +4,12 @@ import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
-import com.github.benmanes.caffeine.cache.Cache;
 import com.zzh.framework.biz.context.context.LoginUserContextHolder;
 import com.zzh.framework.common.response.Response;
 import com.zzh.framework.common.util.DateUtils;
 import com.zzh.framework.common.util.JsonUtils;
 import com.zzh.noteflow.count.vo.FindUserCountsByIdRspVO;
+import com.zzh.noteflow.user.biz.cache.UserCacheManager;
 import com.zzh.noteflow.user.biz.constant.RedisKeyConstants;
 import com.zzh.noteflow.user.biz.domain.dataobject.UserDO;
 import com.zzh.noteflow.user.biz.domain.mapper.UserDOMapper;
@@ -25,11 +25,11 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDate;
 import java.util.concurrent.TimeUnit;
@@ -62,6 +62,9 @@ class UserServiceImplTest {
     @Mock
     private CountRpcService countRpcService;
 
+    @Spy
+    private UserCacheManager userCacheManager = new UserCacheManager();
+
     @InjectMocks
     private UserServiceImpl userService;
 
@@ -91,11 +94,8 @@ class UserServiceImplTest {
         LoginUserContextHolder.remove();
     }
 
-    private static void clearProfileLocalCache() {
-        Cache<?, ?> cache = (Cache<?, ?>) ReflectionTestUtils.getField(UserServiceImpl.class, "PROFILE_LOCAL_CACHE");
-        if (cache != null) {
-            cache.invalidateAll();
-        }
+    private void clearProfileLocalCache() {
+        userCacheManager.clearAll();
     }
 
     @Test

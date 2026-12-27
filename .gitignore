@@ -20,6 +20,7 @@ hs_err_pid*
 **/src/main/resources/config/application-local.yml
 **/src/main/resources/application-dev.yml
 **/src/main/resources/application-local.yml
+**/src/main/resources/leaf-dev.properties
 
 # ---------- 压测启动参数（本机绝对路径，不随仓库） ----------
 perf/assets/launch/

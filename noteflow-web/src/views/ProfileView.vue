@@ -283,6 +283,7 @@ async function fetchPublished(cursor: EntityId | null, append: boolean) {
       avatar: item.avatar || profile.value?.avatar,
       likeTotal: item.likeTotal,
       isLiked: item.isLiked,
+      visible: item.visible,
     }))
     notes.value = append ? [...notes.value, ...mapped] : mapped
     nextCursor.value = res.nextCursor
@@ -369,6 +370,7 @@ watch(
     if (target) {
       if (event.isLiked !== undefined) target.isLiked = event.isLiked
       if (event.likeDelta) target.likeTotal = adjustCountText(target.likeTotal, event.likeDelta)
+      if (event.visible !== undefined) target.visible = event.visible
     }
   },
 )

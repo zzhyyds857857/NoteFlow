@@ -30,6 +30,16 @@
         </p>
       </div>
 
+      <!-- 仅自己可见（私密）角标 -->
+      <div
+        v-if="note.visible === 1"
+        class="absolute top-3 left-3 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/55 text-white text-[11px] font-medium backdrop-blur-xs"
+        aria-label="仅自己可见"
+      >
+        <Lock class="w-3 h-3" />
+        <span>私密</span>
+      </div>
+
       <!-- 视频角标 -->
       <div
         v-if="note.type === 1"
@@ -78,7 +88,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { Heart, Play } from 'lucide-vue-next'
+import { Heart, Lock, Play } from 'lucide-vue-next'
 import type { NoteCardModel } from '@/types/note'
 import UserAvatar from '@/components/common/UserAvatar.vue'
 import HighlightText from '@/components/common/HighlightText.vue'

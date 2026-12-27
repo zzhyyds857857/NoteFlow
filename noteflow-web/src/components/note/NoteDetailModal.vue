@@ -707,6 +707,7 @@ async function handleOnlyMe() {
     await setNoteVisibleOnlyMe(detail.value.id)
     if (detail.value) {
       detail.value = { ...detail.value, visible: 1 }
+      noteModalStore.emitSync({ noteId: detail.value.id, visible: 1 })
     }
     toastStore.show('已设为仅自己可见', 'success')
   } catch {

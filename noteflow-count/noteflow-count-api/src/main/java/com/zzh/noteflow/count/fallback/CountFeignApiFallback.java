@@ -24,7 +24,7 @@ public class CountFeignApiFallback implements CountFeignApi {
     @Override
     public Response<FindUserCountsByIdRspVO> findUserCount(FindUserCountsByIdReqDTO findUserCountsByIdReqDTO) {
         // 要查询的用户 ID
-        Long userId = findUserCountsByIdReqDTO.getUserId();
+        Long userId = findUserCountsByIdReqDTO != null ? findUserCountsByIdReqDTO.getUserId() : null;
 
         // 降级后，所有计数默认为 0
         return Response.success(FindUserCountsByIdRspVO.builder()
@@ -46,7 +46,7 @@ public class CountFeignApiFallback implements CountFeignApi {
     @Override
     public Response<List<FindUserCountsByIdRspVO>> findUsersCount(FindUserCountsByIdsReqDTO findUserCountsByIdsReqDTO) {
         List<FindUserCountsByIdRspVO> rspList = Lists.newArrayList();
-        List<Long> userIds = findUserCountsByIdsReqDTO.getUserIds();
+        List<Long> userIds = findUserCountsByIdsReqDTO != null ? findUserCountsByIdsReqDTO.getUserIds() : null;
         if (userIds != null) {
             userIds.forEach(userId -> rspList.add(FindUserCountsByIdRspVO.builder()
                     .userId(userId)
@@ -70,16 +70,17 @@ public class CountFeignApiFallback implements CountFeignApi {
     public Response<List<FindNoteCountsByIdRspVO>> findNotesCount(FindNoteCountsByIdsReqDTO findNoteCountsByIdsReqDTO) {
         List<FindNoteCountsByIdRspVO> findNoteCountsByIdRspDTOS = Lists.newArrayList();
 
-        List<Long> noteIds = findNoteCountsByIdsReqDTO.getNoteIds();
-
-        noteIds.forEach(noteId ->
-                findNoteCountsByIdRspDTOS.add(FindNoteCountsByIdRspVO.builder()
-                        .noteId(noteId)
-                        .collectTotal(0L)
-                        .commentTotal(0L)
-                        .likeTotal(0L)
-                        .build())
-        );
+        List<Long> noteIds = findNoteCountsByIdsReqDTO != null ? findNoteCountsByIdsReqDTO.getNoteIds() : null;
+        if (noteIds != null) {
+            noteIds.forEach(noteId ->
+                    findNoteCountsByIdRspDTOS.add(FindNoteCountsByIdRspVO.builder()
+                            .noteId(noteId)
+                            .collectTotal(0L)
+                            .commentTotal(0L)
+                            .likeTotal(0L)
+                            .build())
+            );
+        }
 
         return Response.success(findNoteCountsByIdRspDTOS);
     }

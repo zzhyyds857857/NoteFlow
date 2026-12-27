@@ -2,9 +2,9 @@ package com.zzh.noteflow.comment.biz.service.impl;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
-import com.github.benmanes.caffeine.cache.Cache;
 import com.zzh.framework.common.response.PageResponse;
 import com.zzh.framework.common.util.JsonUtils;
+import com.zzh.noteflow.comment.biz.cache.CommentCacheManager;
 import com.zzh.noteflow.comment.biz.constant.RedisKeyConstants;
 import com.zzh.noteflow.comment.biz.domain.dataobject.CommentDO;
 import com.zzh.noteflow.comment.biz.domain.mapper.CommentDOMapper;
@@ -69,7 +69,8 @@ class CommentServiceImplTest {
     @Mock
     private ThreadPoolTaskExecutor threadPoolTaskExecutor;
 
-    @InjectMocks
+    private CommentCacheManager commentCacheManager;
+    private CommentQueryService commentQueryService;
     private CommentServiceImpl commentService;
 
     @BeforeAll
@@ -81,7 +82,18 @@ class CommentServiceImplTest {
 
     @BeforeEach
     void setUp() {
-        clearLocalCache();
+        commentCacheManager = new CommentCacheManager();
+        commentQueryService = new CommentQueryService();
+        ReflectionTestUtils.setField(commentQueryService, "commentDOMapper", commentDOMapper);
+        ReflectionTestUtils.setField(commentQueryService, "keyValueRpcService", keyValueRpcService);
+        ReflectionTestUtils.setField(commentQueryService, "userRpcService", userRpcService);
+        ReflectionTestUtils.setField(commentQueryService, "redisTemplate", redisTemplate);
+        ReflectionTestUtils.setField(commentQueryService, "threadPoolTaskExecutor", threadPoolTaskExecutor);
+        ReflectionTestUtils.setField(commentQueryService, "commentCacheManager", commentCacheManager);
+
+        commentService = new CommentServiceImpl();
+        ReflectionTestUtils.setField(commentService, "commentQueryService", commentQueryService);
+
         lenient().when(redisTemplate.opsForHash()).thenReturn(hashOperations);
         lenient().when(redisTemplate.opsForZSet()).thenReturn(zSetOperations);
         lenient().when(redisTemplate.opsForValue()).thenReturn(valueOperations);
@@ -97,15 +109,13 @@ class CommentServiceImplTest {
         clearLocalCache();
     }
 
-    @SuppressWarnings("unchecked")
-    private static Cache<Long, String> getLocalCache() {
-        return (Cache<Long, String>) ReflectionTestUtils.getField(CommentServiceImpl.class, "LOCAL_CACHE");
+    private CommentCacheManager getLocalCache() {
+        return commentCacheManager;
     }
 
-    private static void clearLocalCache() {
-        Cache<Long, String> cache = getLocalCache();
-        if (cache != null) {
-            cache.invalidateAll();
+    private void clearLocalCache() {
+        if (commentCacheManager != null) {
+            commentCacheManager.clearAll();
         }
     }
 

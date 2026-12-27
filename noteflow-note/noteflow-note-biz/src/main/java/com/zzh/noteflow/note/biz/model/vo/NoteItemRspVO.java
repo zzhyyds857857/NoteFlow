@@ -66,4 +66,9 @@ public class NoteItemRspVO {
      */
     private Boolean isLiked;
 
+    /**
+     * 笔记可见范围（0：公开 1：仅自己可见）
+     */
+    private Integer visible;
+
 }

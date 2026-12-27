@@ -98,7 +98,9 @@ class NoteServiceImplTest {
     @Mock
     private RocketMQTemplate rocketMQTemplate;
 
-    @InjectMocks
+    private NoteLikeFilterHelper noteLikeFilterHelper;
+    private NoteCommandService noteCommandService;
+    private NoteQueryService noteQueryService;
     private NoteServiceImpl noteService;
 
     @BeforeAll
@@ -112,7 +114,32 @@ class NoteServiceImplTest {
     @BeforeEach
     void setUp() {
         LoginUserContextHolder.setUserId(104L);
-        ReflectionTestUtils.setField(noteService, "likeCheck", "bloom");
+
+        noteLikeFilterHelper = new NoteLikeFilterHelper();
+        ReflectionTestUtils.setField(noteLikeFilterHelper, "redisTemplate", redisTemplate);
+        ReflectionTestUtils.setField(noteLikeFilterHelper, "threadPoolTaskExecutor", threadPoolTaskExecutor);
+        ReflectionTestUtils.setField(noteLikeFilterHelper, "likeCheck", "bloom");
+
+        noteCommandService = new NoteCommandService();
+        ReflectionTestUtils.setField(noteCommandService, "distributedIdGeneratorRpcService", distributedIdGeneratorRpcService);
+        ReflectionTestUtils.setField(noteCommandService, "keyValueRpcService", keyValueRpcService);
+        ReflectionTestUtils.setField(noteCommandService, "topicDOMapper", topicDOMapper);
+        ReflectionTestUtils.setField(noteCommandService, "noteDOMapper", noteDOMapper);
+        ReflectionTestUtils.setField(noteCommandService, "redisTemplate", redisTemplate);
+        ReflectionTestUtils.setField(noteCommandService, "rocketMQTemplate", rocketMQTemplate);
+
+        noteQueryService = new NoteQueryService();
+        ReflectionTestUtils.setField(noteQueryService, "noteDOMapper", noteDOMapper);
+        ReflectionTestUtils.setField(noteQueryService, "userRpcService", userRpcService);
+        ReflectionTestUtils.setField(noteQueryService, "countRpcService", countRpcService);
+        ReflectionTestUtils.setField(noteQueryService, "redisTemplate", redisTemplate);
+        ReflectionTestUtils.setField(noteQueryService, "threadPoolTaskExecutor", threadPoolTaskExecutor);
+        ReflectionTestUtils.setField(noteQueryService, "noteLikeFilterHelper", noteLikeFilterHelper);
+
+        noteService = new NoteServiceImpl();
+        ReflectionTestUtils.setField(noteService, "noteCommandService", noteCommandService);
+        ReflectionTestUtils.setField(noteService, "noteQueryService", noteQueryService);
+
         lenient().when(redisTemplate.opsForValue()).thenReturn(valueOperations);
         lenient().doAnswer(inv -> {
             Runnable task = inv.getArgument(0);
@@ -325,6 +352,8 @@ class NoteServiceImplTest {
         assertEquals(2, rsp.getData().getNotes().size());
         assertEquals(List.of(30002L, 30001L),
                 rsp.getData().getNotes().stream().map(NoteItemRspVO::getNoteId).toList());
+        assertEquals(List.of(NoteVisibleEnum.PUBLIC.getCode(), NoteVisibleEnum.PRIVATE.getCode()),
+                rsp.getData().getNotes().stream().map(NoteItemRspVO::getVisible).toList());
         assertEquals(30001L, rsp.getData().getNextCursor());
 
         // 严格校验：作者查自己主页绝不读、也绝不写共享公开列表 Redis 缓存
@@ -359,6 +388,7 @@ class NoteServiceImplTest {
         assertTrue(rsp.isSuccess());
         assertEquals(1, rsp.getData().getNotes().size());
         assertEquals(30002L, rsp.getData().getNotes().get(0).getNoteId());
+        assertEquals(NoteVisibleEnum.PUBLIC.getCode(), rsp.getData().getNotes().get(0).getVisible());
 
         ArgumentCaptor<String> jsonCaptor = ArgumentCaptor.forClass(String.class);
         verify(valueOperations).set(eq(publicCacheKey), jsonCaptor.capture(), anyLong(), eq(TimeUnit.SECONDS));

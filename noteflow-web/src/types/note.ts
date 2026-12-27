@@ -57,6 +57,7 @@ export interface PublishedNoteItem {
   avatar?: string
   likeTotal?: string
   isLiked?: boolean
+  visible?: NoteVisible
 }
 
 export interface PublishedNoteListRsp {
@@ -82,4 +83,5 @@ export interface NoteCardModel {
   collectTotal?: string
   updateTime?: string
   isLiked?: boolean
+  visible?: NoteVisible
 }
