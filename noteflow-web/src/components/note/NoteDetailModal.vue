@@ -126,10 +126,13 @@
                   :size="38"
                 />
                 <div class="min-w-0">
-                  <div class="text-sm font-semibold truncate group-hover:underline">
+                  <div
+                    class="text-[15px] font-semibold truncate transition-opacity group-hover:opacity-75"
+                    style="color: var(--nf-ink);"
+                  >
                     {{ detail?.creatorName || noteModalStore.previewCard?.nickname || 'NoteFlow 创作者' }}
                   </div>
-                  <div class="text-[11px]" style="color: var(--nf-ink-muted);">
+                  <div class="text-[12px]" style="color: var(--nf-ink-muted);">
                     {{ formatDisplayTime(detail?.updateTime || noteModalStore.previewCard?.updateTime) || '刚刚发布' }}
                   </div>
                 </div>
@@ -186,6 +189,15 @@
                       <span>设为仅自己可见</span>
                     </button>
                     <button
+                      v-else
+                      type="button"
+                      class="w-full px-3 py-2 rounded-xl text-xs text-left flex items-center gap-2 hover:bg-[var(--nf-surface-subtle)] cursor-pointer"
+                      @click="handleVisiblePublic"
+                    >
+                      <Globe class="w-3.5 h-3.5" />
+                      <span>设为公开可见</span>
+                    </button>
+                    <button
                       type="button"
                       class="w-full px-3 py-2 rounded-xl text-xs text-left flex items-center gap-2 hover:bg-[var(--nf-danger-soft)] cursor-pointer"
                       style="color: var(--nf-danger);"
@@ -213,14 +225,14 @@
             <!-- 滚动正文与二级评论区 -->
             <div class="flex-1 overflow-y-auto px-5 py-4 space-y-5">
               <div class="space-y-3">
-                <h2 class="text-[17px] font-bold leading-snug">
+                <h2 class="text-[18px] font-semibold leading-snug" style="color: var(--nf-ink);">
                   {{ detail?.title || noteModalStore.previewCard?.title }}
                 </h2>
 
                 <p
                   v-if="detail?.content"
-                  class="text-sm leading-relaxed whitespace-pre-wrap break-words"
-                  style="color: var(--nf-ink-secondary);"
+                  class="text-[15px] leading-[1.72] whitespace-pre-wrap break-words"
+                  style="color: var(--nf-ink);"
                 >
                   {{ detail.content }}
                 </p>
@@ -266,7 +278,7 @@
                 style="background-color: var(--nf-surface-subtle); color: var(--nf-ink-secondary);"
               >
                 <span>回复 @{{ replyTarget.nickname }}</span>
-                <button type="button" class="cursor-pointer font-medium hover:underline" @click="replyTarget = null">
+                <button type="button" class="nf-link-subtle cursor-pointer font-medium" @click="replyTarget = null">
                   取消
                 </button>
               </div>
@@ -281,8 +293,7 @@
                 <span class="flex-1 truncate" style="color: var(--nf-ink-secondary);">已附加 1 张评论图片</span>
                 <button
                   type="button"
-                  class="cursor-pointer hover:underline"
-                  style="color: var(--nf-ink-muted);"
+                  class="nf-link-muted cursor-pointer"
                   @click="commentImageUrl = ''"
                 >
                   移除
@@ -375,6 +386,7 @@ import {
   Bookmark,
   ChevronLeft,
   ChevronRight,
+  Globe,
   Heart,
   ImagePlus,
   Lock,
@@ -395,6 +407,7 @@ import {
   likeNote,
   setNoteTop,
   setNoteVisibleOnlyMe,
+  setNoteVisiblePublic,
   uncollectNote,
   unlikeNote,
 } from '@/api/note'
@@ -710,6 +723,21 @@ async function handleOnlyMe() {
       noteModalStore.emitSync({ noteId: detail.value.id, visible: 1 })
     }
     toastStore.show('已设为仅自己可见', 'success')
+  } catch {
+    // 已由全局拦截器提示
+  }
+}
+
+async function handleVisiblePublic() {
+  if (!detail.value?.id) return
+  manageMenuOpen.value = false
+  try {
+    await setNoteVisiblePublic(detail.value.id)
+    if (detail.value) {
+      detail.value = { ...detail.value, visible: 0 }
+      noteModalStore.emitSync({ noteId: detail.value.id, visible: 0 })
+    }
+    toastStore.show('已取消仅自己可见，恢复为公开可见', 'success')
   } catch {
     // 已由全局拦截器提示
   }

@@ -130,7 +130,7 @@ flowchart LR
 # 全仓编译
 mvn clean install -DskipTests
 
-# 运行全部 33 个核心单元测试（88 用例：全链路 TraceId、网关限流、认证与验证码、Cassandra KV 与 UTF-8 消费、Leaf 配置脱敏、缓存与指标埋点、Feign 降级、BufferTrigger 聚合与优雅停机刷盘、Canal/ES 增量搜索、XXL-JOB 分片对账、一/二级评论查询与失败表补偿熔断）
+# 运行全部 33 个核心单元测试（90 用例：全链路 TraceId、网关限流、认证与验证码、Cassandra KV 与 UTF-8 消费、Leaf 配置脱敏、缓存与指标埋点、Feign 降级、笔记可见范围双向切换、BufferTrigger 聚合与优雅停机刷盘、Canal/ES 增量搜索、XXL-JOB 分片对账、一/二级评论查询与失败表补偿熔断）
 mvn test -pl noteflow-framework/noteflow-spring-boot-starter-biz-context,noteflow-gateway,noteflow-auth,noteflow-kv/noteflow-kv-biz,noteflow-distributed-id-generator/noteflow-distributed-id-generator-biz,noteflow-user/noteflow-user-biz,noteflow-user-relation/noteflow-user-relation-biz,noteflow-count/noteflow-count-biz,noteflow-note/noteflow-note-biz,noteflow-data-align,noteflow-search/noteflow-search-biz,noteflow-comment/noteflow-comment-biz -am \
   -Dtest="TraceIdContextTest,TraceIdGlobalFilterTest,RateLimiterConfigTest,AuthServiceImplTest,VerificationCodeServiceImplTest,NoteContentServiceImplTest,CommentContentServiceImplTest,SaveNoteContentConsumerTest,PropertyFactoryTest,UserCacheManagerTest,UserServiceImplTest,RelationServiceImplTest,UserCountServiceImplTest,CountFeignApiFallbackTest,CountNoteLikeConsumerTest,CountFansConsumerTest,CountBufferTriggerShutdownTest,NoteDetailCacheManagerTest,NoteObservabilityMetricsTest,LikeUnlikeNoteConsumerTest,NoteServiceImplTest,NoteLikeCountShardingXxlJobTest,FansCountShardingXxlJobTest,CanalScheduleTest,SearchNoteServiceImplTest,MqRetryJobTest,HeatCalculatorTest,CommentCacheManagerTest,CommentServiceImplTest,CommentChildQueryServiceTest,Comment2DBConsumerTest,DeleteCommentConsumerTest,CommentBufferTriggerShutdownTest" \
   -Dsurefire.failIfNoSpecifiedTests=false -DfailIfNoTests=false

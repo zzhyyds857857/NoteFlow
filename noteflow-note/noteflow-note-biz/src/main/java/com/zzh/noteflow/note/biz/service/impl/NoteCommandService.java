@@ -140,6 +140,14 @@ public class NoteCommandService {
         // 发布者用户 ID
         Long creatorId = LoginUserContextHolder.getUserId();
 
+        // 可见范围：未传默认公开可见，传值则校验合法枚举
+        Integer visible = NoteVisibleEnum.PUBLIC.getCode();
+        if (Objects.nonNull(publishNoteReqDTO.getVisible())) {
+            NoteVisibleEnum visibleEnum = NoteVisibleEnum.valueOf(publishNoteReqDTO.getVisible());
+            Preconditions.checkArgument(Objects.nonNull(visibleEnum), "笔记可见范围参数不合法");
+            visible = visibleEnum.getCode();
+        }
+
         // 构建笔记 DO 对象
         NoteDO noteDO = NoteDO.builder()
                 .id(Long.valueOf(snowflakeIdId))
@@ -150,7 +158,7 @@ public class NoteCommandService {
                 .topicId(publishNoteReqDTO.getTopicId())
                 .topicName(topicName)
                 .type(type)
-                .visible(NoteVisibleEnum.PUBLIC.getCode())
+                .visible(visible)
                 .createTime(LocalDateTime.now())
                 .updateTime(LocalDateTime.now())
                 .status(NoteStatusEnum.NORMAL.getCode())
@@ -308,9 +316,22 @@ public class NoteCommandService {
             }
         }
 
-        // 删除 Redis 缓存
+        // 可选可见范围更新校验
+        Integer targetVisible = null;
+        if (Objects.nonNull(updateNoteReqDTO.getVisible())) {
+            NoteVisibleEnum visibleEnum = NoteVisibleEnum.valueOf(updateNoteReqDTO.getVisible());
+            Preconditions.checkArgument(Objects.nonNull(visibleEnum), "笔记可见范围参数不合法");
+            targetVisible = visibleEnum.getCode();
+        }
+
+        // 删除 Redis 缓存（同步清理笔记详情；若变更可见范围则一并清理个人主页公开列表缓存）
         String noteDetailRedisKey = RedisKeyConstants.buildNoteDetailKey(noteId);
-        redisTemplate.delete(noteDetailRedisKey);
+        if (Objects.nonNull(targetVisible)) {
+            String publishedNoteListRedisKey = RedisKeyConstants.buildPublishedNoteListKey(currUserId);
+            redisTemplate.delete(Arrays.asList(noteDetailRedisKey, publishedNoteListRedisKey));
+        } else {
+            redisTemplate.delete(noteDetailRedisKey);
+        }
 
         // 笔记正文与 contentUuid 处理：
         // 若将无正文笔记更新为有正文笔记，提前生成 UUID 并随元数据一起写回 t_note
@@ -331,6 +352,7 @@ public class NoteCommandService {
                 .type(type)
                 .imgUris(imgUris)
                 .videoUri(videoUri)
+                .visible(targetVisible)
                 .updateTime(LocalDateTime.now())
                 .build();
 
@@ -462,9 +484,14 @@ public class NoteCommandService {
     }
 
     public Response<Void> visibleOnlyMe(UpdateNoteVisibleOnlyMeReqDTO updateNoteVisibleOnlyMeReqDTO) {
-        // 笔记 ID
-        Long noteId = updateNoteVisibleOnlyMeReqDTO.getId();
+        return updateNoteVisible(updateNoteVisibleOnlyMeReqDTO.getId(), NoteVisibleEnum.PRIVATE);
+    }
 
+    public Response<Void> visiblePublic(UpdateNoteVisibleOnlyMeReqDTO updateNoteVisibleOnlyMeReqDTO) {
+        return updateNoteVisible(updateNoteVisibleOnlyMeReqDTO.getId(), NoteVisibleEnum.PUBLIC);
+    }
+
+    private Response<Void> updateNoteVisible(Long noteId, NoteVisibleEnum targetVisible) {
         NoteDO selectNoteDO = noteDOMapper.selectById(noteId);
 
         // 笔记不存在
@@ -481,7 +508,7 @@ public class NoteCommandService {
         // 构建更新 DO 实体类
         NoteDO noteDO = NoteDO.builder()
                 .id(noteId)
-                .visible(NoteVisibleEnum.PRIVATE.getCode())// 可见性设置为仅对自己可见
+                .visible(targetVisible.getCode())// 更新笔记可见范围
                 .updateTime(LocalDateTime.now())
                 .build();
 
@@ -492,7 +519,7 @@ public class NoteCommandService {
         // 执行更新 SQL
         int count = noteDOMapper.update(noteDO, updateWrapper);
 
-        // 若影响的行数为 0，则表示该笔记无法修改为仅自己可见
+        // 若影响的行数为 0，则表示该笔记无法修改可见范围
         if (count == 0) {
             throw new BizException(ResponseCodeEnum.NOTE_CANT_VISIBLE_ONLY_ME);
         }

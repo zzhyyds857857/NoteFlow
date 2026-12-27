@@ -1,38 +1,39 @@
 <template>
   <section class="max-w-2xl mx-auto space-y-5">
-    <!-- 顶部胶囊 Tab + 返回个人主页 -->
+    <!-- 顶部导航条：精致返回主页胶囊 + 关注/粉丝分段切换 -->
     <div class="flex flex-wrap items-center justify-between gap-3">
+      <button
+        type="button"
+        class="group inline-flex items-center gap-1.5 pl-3 pr-4 py-2 rounded-full text-[13px] font-medium cursor-pointer transition-all border shadow-[0_2px_8px_-4px_rgba(35,31,29,0.12)] hover:bg-[var(--nf-surface-subtle)] active:scale-[0.98]"
+        style="background-color: var(--nf-surface); border-color: var(--nf-border); color: var(--nf-ink);"
+        @click="backToProfile"
+      >
+        <ArrowLeft class="w-4 h-4 transition-transform duration-150 group-hover:-translate-x-0.5" style="color: var(--nf-ink-secondary);" />
+        <span>返回主页</span>
+      </button>
+
       <div class="inline-flex items-center gap-1 p-1 rounded-full" style="background-color: var(--nf-surface-subtle);">
         <button
           type="button"
-          class="px-5 py-1.5 rounded-full text-xs cursor-pointer transition-all"
-          :class="activeTab === 'following' ? 'font-semibold shadow-xs' : ''"
+          class="px-5 py-1.5 rounded-full text-[13px] cursor-pointer transition-all"
+          :class="activeTab === 'following' ? 'font-semibold shadow-xs' : 'hover:text-[var(--nf-ink)]'"
           :style="tabStyle(activeTab === 'following')"
           @click="switchTab('following')"
         >
-          关注列表
-          <span v-if="followingTotal > 0" class="ml-1 tabular-nums">({{ followingTotal }})</span>
+          关注
+          <span v-if="followingTotal > 0" class="ml-1 tabular-nums text-[12px]" style="opacity: 0.72;">{{ followingTotal }}</span>
         </button>
         <button
           type="button"
-          class="px-5 py-1.5 rounded-full text-xs cursor-pointer transition-all"
-          :class="activeTab === 'fans' ? 'font-semibold shadow-xs' : ''"
+          class="px-5 py-1.5 rounded-full text-[13px] cursor-pointer transition-all"
+          :class="activeTab === 'fans' ? 'font-semibold shadow-xs' : 'hover:text-[var(--nf-ink)]'"
           :style="tabStyle(activeTab === 'fans')"
           @click="switchTab('fans')"
         >
-          粉丝列表
-          <span v-if="fansTotal > 0" class="ml-1 tabular-nums">({{ fansTotal }})</span>
+          粉丝
+          <span v-if="fansTotal > 0" class="ml-1 tabular-nums text-[12px]" style="opacity: 0.72;">{{ fansTotal }}</span>
         </button>
       </div>
-
-      <button
-        type="button"
-        class="text-xs hover:underline cursor-pointer"
-        style="color: var(--nf-ink-muted);"
-        @click="backToProfile"
-      >
-        ← 返回个人主页
-      </button>
     </div>
 
     <!-- 无 userId 兜底提示 -->
@@ -172,6 +173,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { ArrowLeft } from 'lucide-vue-next'
 import type { EntityId } from '@/types/common'
 import type { FansUserItem, FollowingUserItem } from '@/types/relation'
 import { followUser, getFansList, getFollowingList, unfollowUser } from '@/api/relation'

@@ -5,18 +5,17 @@
       class="shrink-0 mt-0.5 cursor-pointer"
       @click="goUserProfile(comment.userId)"
     >
-      <UserAvatar :src="comment.avatar" :name="comment.nickname || '用户'" :size="30" />
+      <UserAvatar :src="comment.avatar" :name="comment.nickname || '用户'" :size="36" />
     </button>
 
     <div class="flex-1 min-w-0 space-y-2">
-      <!-- 一级评论主体 -->
+      <!-- 一级评论主体（仿小红书：柔和常规昵称 + 深墨 14px 正文） -->
       <div>
         <div class="flex items-center justify-between gap-2">
           <div class="flex items-center gap-1.5 min-w-0">
             <button
               type="button"
-              class="text-xs font-semibold truncate hover:underline cursor-pointer"
-              style="color: var(--nf-ink-secondary);"
+              class="nf-link-subtle text-[13px] font-normal truncate cursor-pointer"
               @click="goUserProfile(comment.userId)"
             >
               {{ comment.nickname || '匿名用户' }}
@@ -33,7 +32,7 @@
           <!-- 评论点赞（乐观更新 + 防连点锁） -->
           <button
             type="button"
-            class="inline-flex items-center gap-1 text-[11px] cursor-pointer transition-colors shrink-0"
+            class="inline-flex items-center gap-1 text-[12px] cursor-pointer transition-colors shrink-0"
             :style="{ color: likedMap[comment.commentId] ? 'var(--nf-like)' : 'var(--nf-ink-muted)' }"
             :disabled="likingIds.has(comment.commentId)"
             @click="toggleCommentLike(comment.commentId)"
@@ -45,7 +44,7 @@
 
         <p
           v-if="comment.content"
-          class="text-[13px] leading-relaxed mt-1 whitespace-pre-wrap break-words"
+          class="text-[14px] leading-[1.6] mt-1 whitespace-pre-wrap break-words"
           style="color: var(--nf-ink);"
         >
           {{ comment.content }}
@@ -61,11 +60,11 @@
           <img :src="comment.imageUrl" alt="评论配图" class="max-h-36 object-cover rounded-xl" />
         </a>
 
-        <div class="flex items-center gap-3.5 mt-1.5 text-[11px]" style="color: var(--nf-ink-muted);">
+        <div class="flex items-center gap-3.5 mt-1.5 text-[12px]" style="color: var(--nf-ink-muted);">
           <span>{{ formatDisplayTime(comment.createTime) }}</span>
           <button
             type="button"
-            class="hover:underline cursor-pointer"
+            class="nf-link-muted cursor-pointer"
             @click="emit('reply', { commentId: comment.commentId, nickname: comment.nickname || '用户' })"
           >
             回复
@@ -73,7 +72,7 @@
           <button
             v-if="canDelete(comment.userId)"
             type="button"
-            class="hover:underline cursor-pointer"
+            class="cursor-pointer transition-opacity hover:opacity-75"
             style="color: var(--nf-danger);"
             @click="handleDelete(comment.commentId, false)"
           >
@@ -85,22 +84,21 @@
       <!-- 二级子评论区 -->
       <div
         v-if="hasChildSection"
-        class="pl-3.5 border-l-2 space-y-3 pt-1"
-        style="border-color: var(--nf-border);"
+        class="space-y-3 pt-1"
       >
         <!-- 未展开全量时展示后端预带的首条回复 -->
         <div
           v-if="!expanded && comment.firstReplyComment"
-          class="flex gap-2"
+          class="flex gap-2.5"
         >
           <UserAvatar
             :src="comment.firstReplyComment.avatar"
             :name="comment.firstReplyComment.nickname || '用户'"
-            :size="22"
+            :size="24"
           />
           <div class="flex-1 min-w-0">
-            <div class="text-xs flex items-center gap-1.5">
-              <span class="font-semibold" style="color: var(--nf-ink-secondary);">
+            <div class="text-[13px] flex items-center gap-1.5">
+              <span class="font-normal" style="color: var(--nf-ink-secondary);">
                 {{ comment.firstReplyComment.nickname || '用户' }}
               </span>
               <span
@@ -111,14 +109,14 @@
                 作者
               </span>
             </div>
-            <p class="text-[13px] mt-0.5 break-words" style="color: var(--nf-ink);">
+            <p class="text-[14px] leading-[1.6] mt-0.5 break-words" style="color: var(--nf-ink);">
               {{ comment.firstReplyComment.content }}
             </p>
-            <div class="flex items-center gap-3 mt-1 text-[11px]" style="color: var(--nf-ink-muted);">
+            <div class="flex items-center gap-3 mt-1 text-[12px]" style="color: var(--nf-ink-muted);">
               <span>{{ formatDisplayTime(comment.firstReplyComment.createTime) }}</span>
               <button
                 type="button"
-                class="hover:underline cursor-pointer"
+                class="nf-link-muted cursor-pointer"
                 @click="
                   emit('reply', {
                     commentId: comment.firstReplyComment.commentId,
@@ -137,18 +135,17 @@
           <div
             v-for="child in childComments"
             :key="child.commentId"
-            class="flex gap-2"
+            class="flex gap-2.5"
           >
             <button type="button" class="shrink-0 mt-0.5 cursor-pointer" @click="goUserProfile(child.userId)">
-              <UserAvatar :src="child.avatar" :name="child.nickname || '用户'" :size="22" />
+              <UserAvatar :src="child.avatar" :name="child.nickname || '用户'" :size="24" />
             </button>
             <div class="flex-1 min-w-0">
               <div class="flex items-center justify-between gap-2">
-                <div class="text-xs flex flex-wrap items-center gap-1">
+                <div class="text-[13px] flex flex-wrap items-center gap-1">
                   <button
                     type="button"
-                    class="font-semibold hover:underline cursor-pointer"
-                    style="color: var(--nf-ink-secondary);"
+                    class="nf-link-subtle font-normal cursor-pointer"
                     @click="goUserProfile(child.userId)"
                   >
                     {{ child.nickname || '用户' }}
@@ -162,7 +159,7 @@
                   </span>
                   <template v-if="child.replyUserName">
                     <span style="color: var(--nf-ink-muted);">回复</span>
-                    <span class="font-medium" style="color: var(--nf-ink-secondary);">
+                    <span class="font-normal" style="color: var(--nf-ink-secondary);">
                       {{ child.replyUserName }}
                     </span>
                   </template>
@@ -170,19 +167,19 @@
 
                 <button
                   type="button"
-                  class="inline-flex items-center gap-1 text-[11px] cursor-pointer shrink-0"
+                  class="inline-flex items-center gap-1 text-[12px] cursor-pointer shrink-0"
                   :style="{ color: likedMap[child.commentId] ? 'var(--nf-like)' : 'var(--nf-ink-muted)' }"
                   :disabled="likingIds.has(child.commentId)"
                   @click="toggleCommentLike(child.commentId, child.likeTotal)"
                 >
-                  <Heart class="w-3 h-3" :class="likedMap[child.commentId] ? 'fill-current' : ''" />
+                  <Heart class="w-3.5 h-3.5" :class="likedMap[child.commentId] ? 'fill-current' : ''" />
                   <span class="tabular-nums">{{ likeCountMap[child.commentId] ?? child.likeTotal }}</span>
                 </button>
               </div>
 
               <p
                 v-if="child.content"
-                class="text-[13px] mt-0.5 whitespace-pre-wrap break-words"
+                class="text-[14px] leading-[1.6] mt-0.5 whitespace-pre-wrap break-words"
                 style="color: var(--nf-ink);"
               >
                 {{ child.content }}
@@ -198,11 +195,11 @@
                 <img :src="child.imageUrl" alt="回复配图" class="max-h-28 object-cover rounded-xl" />
               </a>
 
-              <div class="flex items-center gap-3 mt-1 text-[11px]" style="color: var(--nf-ink-muted);">
+              <div class="flex items-center gap-3 mt-1 text-[12px]" style="color: var(--nf-ink-muted);">
                 <span>{{ formatDisplayTime(child.createTime) }}</span>
                 <button
                   type="button"
-                  class="hover:underline cursor-pointer"
+                  class="nf-link-muted cursor-pointer"
                   @click="emit('reply', { commentId: child.commentId, nickname: child.nickname || '用户' })"
                 >
                   回复
@@ -210,7 +207,7 @@
                 <button
                   v-if="canDelete(child.userId)"
                   type="button"
-                  class="hover:underline cursor-pointer"
+                  class="cursor-pointer transition-opacity hover:opacity-75"
                   style="color: var(--nf-danger);"
                   @click="handleDelete(child.commentId, true)"
                 >
@@ -221,39 +218,40 @@
           </div>
         </template>
 
-        <!-- 展开 / 加载更多 / 收起 控制条 -->
+        <!-- 展开 / 加载更多 / 收起 控制条（小红书标志性短横线引导） -->
         <div class="flex items-center gap-3 pt-0.5">
           <button
             v-if="!expanded && comment.childCommentTotal > 0"
             type="button"
-            class="text-xs font-medium cursor-pointer hover:underline"
-            style="color: var(--nf-brand-text);"
+            class="nf-link-subtle inline-flex items-center gap-2 text-[13px] font-medium cursor-pointer"
             :disabled="loadingChildren"
             @click="expandChildren"
           >
-            {{
-              loadingChildren
-                ? '加载回复中...'
-                : `展开 ${comment.childCommentTotal} 条回复`
-            }}
+            <span class="inline-block w-5 h-px" style="background-color: var(--nf-border);" />
+            <span>
+              {{
+                loadingChildren
+                  ? '加载回复中...'
+                  : `展开 ${comment.childCommentTotal} 条回复`
+              }}
+            </span>
           </button>
 
           <button
             v-else-if="expanded && hasMoreChildren"
             type="button"
-            class="text-xs font-medium cursor-pointer hover:underline"
-            style="color: var(--nf-brand-text);"
+            class="nf-link-subtle inline-flex items-center gap-2 text-[13px] font-medium cursor-pointer"
             :disabled="loadingChildren"
             @click="loadMoreChildren"
           >
-            {{ loadingChildren ? '加载中...' : '加载更多回复' }}
+            <span class="inline-block w-5 h-px" style="background-color: var(--nf-border);" />
+            <span>{{ loadingChildren ? '加载中...' : '展开更多回复' }}</span>
           </button>
 
           <button
             v-if="expanded"
             type="button"
-            class="text-xs cursor-pointer hover:underline"
-            style="color: var(--nf-ink-muted);"
+            class="nf-link-muted text-[12px] cursor-pointer"
             @click="expanded = false"
           >
             收起

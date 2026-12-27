@@ -52,6 +52,13 @@ public interface NoteService {
     Response<Void> visibleOnlyMe(UpdateNoteVisibleOnlyMeReqDTO updateNoteVisibleOnlyMeReqDTO);
 
     /**
+     * 取消仅自己可见（恢复为公开可见）
+     * @param updateNoteVisibleOnlyMeReqDTO
+     * @return
+     */
+    Response<Void> visiblePublic(UpdateNoteVisibleOnlyMeReqDTO updateNoteVisibleOnlyMeReqDTO);
+
+    /**
      * 笔记置顶 / 取消置顶
      * @param topNoteReqDTO
      * @return

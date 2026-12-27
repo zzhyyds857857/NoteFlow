@@ -1,12 +1,13 @@
 <template>
   <section class="space-y-5">
-    <!-- 顶部筛选胶囊工具条（完全对接 POST /search/search/note 与 /search/search/user） -->
+    <!-- 顶部筛选胶囊工具条（仿小红书频道胶囊 + 统一筛选浮层面板） -->
     <div class="flex flex-wrap items-center justify-between gap-3">
       <!-- 左侧：发现流 / 笔记类型 / 找用户切换 -->
       <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
         <button
           type="button"
-          class="px-4 py-1.5 rounded-full text-xs cursor-pointer transition-colors whitespace-nowrap"
+          class="px-4 py-2 rounded-full text-[15px] cursor-pointer transition-colors whitespace-nowrap"
+          :class="activeTab === 'note' && noteType === null ? '' : 'hover:bg-[var(--nf-surface-subtle)] hover:text-[var(--nf-ink)]'"
           :style="pillStyle(activeTab === 'note' && noteType === null)"
           @click="selectNoteType(null)"
         >
@@ -14,7 +15,8 @@
         </button>
         <button
           type="button"
-          class="px-4 py-1.5 rounded-full text-xs cursor-pointer transition-colors whitespace-nowrap"
+          class="px-4 py-2 rounded-full text-[15px] cursor-pointer transition-colors whitespace-nowrap"
+          :class="activeTab === 'note' && noteType === 0 ? '' : 'hover:bg-[var(--nf-surface-subtle)] hover:text-[var(--nf-ink)]'"
           :style="pillStyle(activeTab === 'note' && noteType === 0)"
           @click="selectNoteType(0)"
         >
@@ -22,16 +24,18 @@
         </button>
         <button
           type="button"
-          class="px-4 py-1.5 rounded-full text-xs cursor-pointer transition-colors whitespace-nowrap"
+          class="px-4 py-2 rounded-full text-[15px] cursor-pointer transition-colors whitespace-nowrap"
+          :class="activeTab === 'note' && noteType === 1 ? '' : 'hover:bg-[var(--nf-surface-subtle)] hover:text-[var(--nf-ink)]'"
           :style="pillStyle(activeTab === 'note' && noteType === 1)"
           @click="selectNoteType(1)"
         >
           视频
         </button>
-        <span class="w-px h-3.5 mx-1 shrink-0" style="background-color: var(--nf-border);" />
+        <span class="w-px h-4 mx-1.5 shrink-0" style="background-color: var(--nf-border);" />
         <button
           type="button"
-          class="px-4 py-1.5 rounded-full text-xs cursor-pointer transition-colors whitespace-nowrap"
+          class="px-4 py-2 rounded-full text-[15px] cursor-pointer transition-colors whitespace-nowrap"
+          :class="activeTab === 'user' ? '' : 'hover:bg-[var(--nf-surface-subtle)] hover:text-[var(--nf-ink)]'"
           :style="pillStyle(activeTab === 'user')"
           @click="switchToUserTab"
         >
@@ -39,39 +43,120 @@
         </button>
       </div>
 
-      <!-- 右侧：笔记排序与时间范围 -->
-      <div v-if="activeTab === 'note'" class="flex items-center gap-2 text-xs overflow-x-auto no-scrollbar">
-        <select
-          v-model="sortValue"
-          class="px-3.5 py-1.5 rounded-full text-xs outline-none cursor-pointer"
-          style="background-color: var(--nf-surface-subtle); color: var(--nf-ink-secondary);"
-          @change="reloadNotes"
+      <!-- 右侧：仿小红书统一“筛选”胶囊按钮 + 分组浮层面板 -->
+      <div v-if="activeTab === 'note'" ref="filterPopoverRef" class="relative shrink-0">
+        <button
+          type="button"
+          class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-[13px] font-medium cursor-pointer transition-all border"
+          :style="
+            filterPanelOpen || activeFilterCount > 0
+              ? {
+                  backgroundColor: 'var(--nf-brand)',
+                  color: '#ffffff',
+                  borderColor: 'var(--nf-brand)',
+                }
+              : {
+                  backgroundColor: 'var(--nf-surface)',
+                  color: 'var(--nf-ink-secondary)',
+                  borderColor: 'var(--nf-border)',
+                }
+          "
+          :aria-expanded="filterPanelOpen"
+          aria-haspopup="true"
+          @click="filterPanelOpen = !filterPanelOpen"
         >
-          <option value="all">综合推荐</option>
-          <option value="0">最新发布</option>
-          <option value="1">最多点赞</option>
-          <option value="2">最多评论</option>
-          <option value="3">最多收藏</option>
-        </select>
+          <SlidersHorizontal class="w-3.5 h-3.5" />
+          <span>{{ filterTriggerLabel }}</span>
+          <span
+            v-if="activeFilterCount > 0"
+            class="inline-flex items-center justify-center min-w-[16px] h-4 px-1 rounded-full text-[11px] font-semibold tabular-nums"
+            style="background-color: rgba(255, 255, 255, 0.22); color: #ffffff;"
+          >
+            {{ activeFilterCount }}
+          </span>
+          <ChevronDown
+            class="w-3.5 h-3.5 transition-transform duration-200"
+            :class="filterPanelOpen ? 'rotate-180' : ''"
+          />
+        </button>
 
-        <select
-          v-model="timeRangeValue"
-          class="px-3.5 py-1.5 rounded-full text-xs outline-none cursor-pointer"
-          style="background-color: var(--nf-surface-subtle); color: var(--nf-ink-secondary);"
-          @change="reloadNotes"
+        <Transition
+          enter-active-class="transition duration-160 ease-out"
+          enter-from-class="opacity-0 -translate-y-1.5 scale-[0.98]"
+          enter-to-class="opacity-100 translate-y-0 scale-100"
+          leave-active-class="transition duration-120 ease-in"
+          leave-from-class="opacity-100 translate-y-0 scale-100"
+          leave-to-class="opacity-0 -translate-y-1 scale-[0.98]"
         >
-          <option value="all">时间：不限</option>
-          <option value="0">一天内</option>
-          <option value="1">一周内</option>
-          <option value="2">半年内</option>
-        </select>
+          <div
+            v-if="filterPanelOpen"
+            class="absolute right-0 top-12 z-40 w-[320px] sm:w-[360px] rounded-[20px] p-5 border shadow-[0_18px_40px_-14px_rgba(35,31,29,0.18)] space-y-5"
+            style="background-color: var(--nf-surface); border-color: var(--nf-border);"
+          >
+            <!-- 分组 1：排序依据 -->
+            <div class="space-y-2.5">
+              <div class="text-[12px] font-medium" style="color: var(--nf-ink-muted);">排序依据</div>
+              <div class="flex flex-wrap gap-2">
+                <button
+                  v-for="opt in SORT_OPTIONS"
+                  :key="opt.value"
+                  type="button"
+                  class="px-3.5 py-1.5 rounded-full text-[13px] cursor-pointer transition-colors"
+                  :style="filterChipStyle(sortValue === opt.value)"
+                  @click="selectSort(opt.value)"
+                >
+                  {{ opt.label }}
+                </button>
+              </div>
+            </div>
+
+            <!-- 分组 2：发布时间 -->
+            <div class="space-y-2.5">
+              <div class="text-[12px] font-medium" style="color: var(--nf-ink-muted);">发布时间</div>
+              <div class="flex flex-wrap gap-2">
+                <button
+                  v-for="opt in TIME_OPTIONS"
+                  :key="opt.value"
+                  type="button"
+                  class="px-3.5 py-1.5 rounded-full text-[13px] cursor-pointer transition-colors"
+                  :style="filterChipStyle(timeRangeValue === opt.value)"
+                  @click="selectTimeRange(opt.value)"
+                >
+                  {{ opt.label }}
+                </button>
+              </div>
+            </div>
+
+            <!-- 底部操作栏 -->
+            <div
+              class="pt-3 border-t flex items-center justify-between text-[12px]"
+              style="border-color: var(--nf-border);"
+            >
+              <button
+                type="button"
+                class="nf-link-muted cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                :disabled="activeFilterCount === 0"
+                @click="resetSortAndTime"
+              >
+                重置筛选
+              </button>
+              <button
+                type="button"
+                class="px-4 py-1.5 rounded-full text-[12px] font-medium nf-btn-subtle cursor-pointer"
+                @click="filterPanelOpen = false"
+              >
+                收起
+              </button>
+            </div>
+          </div>
+        </Transition>
       </div>
     </div>
 
     <!-- 搜索词提示条 -->
     <div
       v-if="keyword"
-      class="flex items-center justify-between gap-2 px-4 py-2.5 rounded-2xl text-xs"
+      class="flex items-center justify-between gap-2 px-4 py-2.5 rounded-2xl text-[13px]"
       style="background-color: var(--nf-surface-subtle); color: var(--nf-ink-secondary);"
     >
       <span>
@@ -79,7 +164,7 @@
         <template v-if="activeTab === 'note' && !loadingNotes"> · 共 {{ noteTotalCount }} 条笔记</template>
         <template v-else-if="activeTab === 'user' && !loadingUsers"> · 共 {{ userTotalCount }} 位创作者</template>
       </span>
-      <button type="button" class="hover:underline cursor-pointer" @click="resetAllFilters">
+      <button type="button" class="nf-link-subtle font-medium cursor-pointer" @click="resetAllFilters">
         清除搜索
       </button>
     </div>
@@ -224,8 +309,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { ChevronDown, SlidersHorizontal } from 'lucide-vue-next'
 import type { EntityId } from '@/types/common'
 import type { NoteCardModel } from '@/types/note'
 import type { NoteSortType, NoteTypeFilter, PublishTimeRange, SearchUserItem } from '@/types/search'
@@ -250,6 +336,92 @@ const activeTab = ref<'note' | 'user'>('note')
 const noteType = ref<NoteTypeFilter>(null)
 const sortValue = ref<'all' | '0' | '1' | '2' | '3'>('all')
 const timeRangeValue = ref<'all' | '0' | '1' | '2'>('all')
+const filterPanelOpen = ref(false)
+const filterPopoverRef = ref<HTMLElement | null>(null)
+
+const SORT_OPTIONS: Array<{ value: 'all' | '0' | '1' | '2' | '3'; label: string }> = [
+  { value: 'all', label: '综合推荐' },
+  { value: '0', label: '最新发布' },
+  { value: '1', label: '最多点赞' },
+  { value: '2', label: '最多评论' },
+  { value: '3', label: '最多收藏' },
+]
+
+const TIME_OPTIONS: Array<{ value: 'all' | '0' | '1' | '2'; label: string }> = [
+  { value: 'all', label: '不限' },
+  { value: '0', label: '一天内' },
+  { value: '1', label: '一周内' },
+  { value: '2', label: '半年内' },
+]
+
+const activeFilterCount = computed(() => {
+  let count = 0
+  if (sortValue.value !== 'all') count += 1
+  if (timeRangeValue.value !== 'all') count += 1
+  return count
+})
+
+const filterTriggerLabel = computed(() => {
+  if (activeFilterCount.value === 0) return '筛选'
+  const parts: string[] = []
+  if (sortValue.value !== 'all') {
+    const found = SORT_OPTIONS.find((o) => o.value === sortValue.value)
+    if (found) parts.push(found.label)
+  }
+  if (timeRangeValue.value !== 'all') {
+    const found = TIME_OPTIONS.find((o) => o.value === timeRangeValue.value)
+    if (found) parts.push(found.label)
+  }
+  return parts.join(' · ')
+})
+
+function filterChipStyle(active: boolean) {
+  return active
+    ? { backgroundColor: 'var(--nf-brand)', color: '#ffffff', fontWeight: '600' }
+    : { backgroundColor: 'var(--nf-surface-subtle)', color: 'var(--nf-ink-secondary)' }
+}
+
+function selectSort(val: 'all' | '0' | '1' | '2' | '3') {
+  if (sortValue.value === val) return
+  sortValue.value = val
+  reloadNotes()
+}
+
+function selectTimeRange(val: 'all' | '0' | '1' | '2') {
+  if (timeRangeValue.value === val) return
+  timeRangeValue.value = val
+  reloadNotes()
+}
+
+function resetSortAndTime() {
+  sortValue.value = 'all'
+  timeRangeValue.value = 'all'
+  reloadNotes()
+}
+
+function handleDocumentClick(event: MouseEvent) {
+  if (!filterPanelOpen.value) return
+  const target = event.target as Node | null
+  if (filterPopoverRef.value && target && !filterPopoverRef.value.contains(target)) {
+    filterPanelOpen.value = false
+  }
+}
+
+function handleDocumentKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape' && filterPanelOpen.value) {
+    filterPanelOpen.value = false
+  }
+}
+
+onMounted(() => {
+  document.addEventListener('click', handleDocumentClick)
+  document.addEventListener('keydown', handleDocumentKeydown)
+})
+
+onBeforeUnmount(() => {
+  document.removeEventListener('click', handleDocumentClick)
+  document.removeEventListener('keydown', handleDocumentKeydown)
+})
 
 // 笔记列表分页状态
 const notes = ref<NoteCardModel[]>([])
@@ -273,7 +445,7 @@ const hasMoreUsers = computed(() => userPageNo.value < userTotalPage.value)
 
 function pillStyle(active: boolean) {
   return active
-    ? { backgroundColor: 'var(--nf-ink)', color: '#ffffff', fontWeight: '600' }
+    ? { backgroundColor: 'var(--nf-surface-subtle)', color: 'var(--nf-ink)', fontWeight: '600' }
     : { backgroundColor: 'transparent', color: 'var(--nf-ink-secondary)' }
 }
 
@@ -373,6 +545,7 @@ function selectNoteType(type: NoteTypeFilter) {
 
 function switchToUserTab() {
   activeTab.value = 'user'
+  filterPanelOpen.value = false
   if (keyword.value) {
     void fetchUserPage(1, false)
   }
@@ -382,6 +555,7 @@ function resetAllFilters() {
   noteType.value = null
   sortValue.value = 'all'
   timeRangeValue.value = 'all'
+  filterPanelOpen.value = false
   activeTab.value = 'note'
   void router.push({ name: 'discover' })
 }

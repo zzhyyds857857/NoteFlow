@@ -33,4 +33,9 @@ public class UpdateNoteReqDTO {
     private String content;
 
     private Long topicId;
+
+    /**
+     * 可见范围（可选）：0 公开可见，1 仅自己可见；未传则保持原值
+     */
+    private Integer visible;
 }

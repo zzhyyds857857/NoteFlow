@@ -29,6 +29,7 @@ export interface PublishNoteReq {
   title: string
   content?: string
   topicId?: EntityId
+  visible?: NoteVisible
 }
 
 export interface UpdateNoteReq extends PublishNoteReq {

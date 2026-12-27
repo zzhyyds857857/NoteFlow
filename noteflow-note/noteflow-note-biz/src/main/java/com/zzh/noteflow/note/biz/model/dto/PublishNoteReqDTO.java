@@ -31,4 +31,9 @@ public class PublishNoteReqDTO {
     private String content;
 
     private Long topicId;
+
+    /**
+     * 可见范围（可选）：0 公开可见（默认），1 仅自己可见
+     */
+    private Integer visible;
 }

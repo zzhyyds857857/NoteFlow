@@ -1,37 +1,37 @@
 <template>
   <section class="space-y-8">
-    <!-- 顶部柔和燕麦米资料头卡 -->
+    <!-- 顶部柔和燕麦米资料头卡（仿小红书个人主页排布与字号层级） -->
     <div
       class="rounded-[24px] p-6 sm:p-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6"
       style="background-color: var(--nf-surface-subtle);"
     >
-      <div class="flex items-start gap-5 min-w-0">
+      <div class="flex items-start gap-5 sm:gap-6 min-w-0">
         <UserAvatar
           :src="profile?.avatar"
           :name="profile?.nickname || 'NoteFlow 用户'"
-          :size="84"
+          :size="96"
         />
 
-        <div class="space-y-2.5 min-w-0">
-          <div class="flex flex-wrap items-center gap-2.5">
-            <h1 class="text-xl font-bold truncate">
+        <div class="space-y-2 min-w-0">
+          <div>
+            <h1 class="text-[22px] font-bold tracking-tight leading-snug truncate" style="color: var(--nf-ink);">
               {{ profile?.nickname || (loadingProfile ? '加载中...' : '未命名用户') }}
             </h1>
-            <span
+            <div
               v-if="profile?.noteflowId"
-              class="px-2.5 py-0.5 rounded-full text-xs"
-              style="background-color: var(--nf-surface); color: var(--nf-ink-muted);"
+              class="text-[12px] mt-1 tabular-nums"
+              style="color: var(--nf-ink-muted);"
             >
               NoteFlow 号：{{ profile.noteflowId }}
-            </span>
+            </div>
           </div>
 
-          <p class="text-sm max-w-xl leading-relaxed" style="color: var(--nf-ink-secondary);">
+          <p class="text-[14px] max-w-xl leading-relaxed pt-0.5" style="color: var(--nf-ink-secondary);">
             {{ profile?.introduction || '这个人很安静，还没有留下个人简介。' }}
           </p>
 
           <!-- 性别与年龄轻标签 -->
-          <div class="flex flex-wrap items-center gap-2 text-xs">
+          <div class="flex flex-wrap items-center gap-2 text-[12px] pt-0.5">
             <span
               v-if="profile?.sex === 0 || profile?.sex === 1"
               class="px-2.5 py-0.5 rounded-full"
@@ -42,27 +42,43 @@
             </span>
           </div>
 
-          <!-- 关注 / 粉丝 / 获赞与收藏统计 -->
-          <div class="flex flex-wrap items-center gap-6 pt-1 text-sm">
+          <!-- 关注 / 粉丝 / 获赞与收藏统计（小红书无下划线轻反馈） -->
+          <div class="flex flex-wrap items-center gap-5 pt-1.5">
             <button
               type="button"
-              class="hover:underline cursor-pointer"
+              class="group inline-flex items-baseline gap-1 px-2 py-1 -mx-2 rounded-lg cursor-pointer transition-colors hover:bg-[var(--nf-surface)]"
               @click="goRelations('following')"
             >
-              <strong class="font-semibold tabular-nums">{{ profile?.followingTotal ?? '0' }}</strong>
-              <span class="ml-1" style="color: var(--nf-ink-muted);">关注</span>
+              <strong class="text-[15px] font-semibold tabular-nums" style="color: var(--nf-ink);">
+                {{ profile?.followingTotal ?? '0' }}
+              </strong>
+              <span
+                class="text-[13px] transition-colors group-hover:text-[var(--nf-ink)]"
+                style="color: var(--nf-ink-secondary);"
+              >
+                关注
+              </span>
             </button>
             <button
               type="button"
-              class="hover:underline cursor-pointer"
+              class="group inline-flex items-baseline gap-1 px-2 py-1 -mx-2 rounded-lg cursor-pointer transition-colors hover:bg-[var(--nf-surface)]"
               @click="goRelations('fans')"
             >
-              <strong class="font-semibold tabular-nums">{{ profile?.fansTotal ?? '0' }}</strong>
-              <span class="ml-1" style="color: var(--nf-ink-muted);">粉丝</span>
+              <strong class="text-[15px] font-semibold tabular-nums" style="color: var(--nf-ink);">
+                {{ profile?.fansTotal ?? '0' }}
+              </strong>
+              <span
+                class="text-[13px] transition-colors group-hover:text-[var(--nf-ink)]"
+                style="color: var(--nf-ink-secondary);"
+              >
+                粉丝
+              </span>
             </button>
-            <div>
-              <strong class="font-semibold tabular-nums">{{ profile?.likeAndCollectTotal ?? '0' }}</strong>
-              <span class="ml-1" style="color: var(--nf-ink-muted);">获赞与收藏</span>
+            <div class="inline-flex items-baseline gap-1 py-1">
+              <strong class="text-[15px] font-semibold tabular-nums" style="color: var(--nf-ink);">
+                {{ profile?.likeAndCollectTotal ?? '0' }}
+              </strong>
+              <span class="text-[13px]" style="color: var(--nf-ink-secondary);">获赞与收藏</span>
             </div>
           </div>
         </div>
@@ -107,9 +123,9 @@
         style="border-color: var(--nf-border);"
       >
         <div class="flex items-center gap-2">
-          <span class="text-sm font-semibold">已发布笔记</span>
+          <span class="text-[15px] font-semibold" style="color: var(--nf-ink);">笔记</span>
           <span
-            class="px-2.5 py-0.5 rounded-full text-xs tabular-nums"
+            class="px-2.5 py-0.5 rounded-full text-[12px] tabular-nums"
             style="background-color: var(--nf-surface-subtle); color: var(--nf-ink-secondary);"
           >
             {{ profile?.noteTotal ?? notes.length }}

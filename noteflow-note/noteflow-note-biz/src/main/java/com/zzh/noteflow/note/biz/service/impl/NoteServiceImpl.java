@@ -53,6 +53,11 @@ public class NoteServiceImpl implements NoteService {
     }
 
     @Override
+    public Response<Void> visiblePublic(UpdateNoteVisibleOnlyMeReqDTO updateNoteVisibleOnlyMeReqDTO) {
+        return noteCommandService.visiblePublic(updateNoteVisibleOnlyMeReqDTO);
+    }
+
+    @Override
     public Response<Void> topNote(TopNoteReqDTO topNoteReqDTO) {
         return noteCommandService.topNote(topNoteReqDTO);
     }

@@ -421,4 +421,60 @@ class NoteServiceImplTest {
                 eq(1));
         verify(rocketMQTemplate).syncSend(MQConstants.TOPIC_DELETE_NOTE_LOCAL_CACHE, noteId);
     }
+
+    @Test
+    void visiblePublic_shouldUpdateVisibleToPublicAndEvictDetailAndPublishedListCache() {
+        Long noteId = 30006L;
+        Long authorId = 104L;
+        LoginUserContextHolder.setUserId(authorId);
+
+        when(noteDOMapper.selectById(noteId)).thenReturn(
+                NoteDO.builder().id(noteId).creatorId(authorId).visible(NoteVisibleEnum.PRIVATE.getCode()).build());
+        when(noteDOMapper.update(any(NoteDO.class), any())).thenReturn(1);
+
+        Response<Void> rsp = noteService.visiblePublic(UpdateNoteVisibleOnlyMeReqDTO.builder().id(noteId).build());
+
+        assertTrue(rsp.isSuccess());
+        ArgumentCaptor<NoteDO> doCaptor = ArgumentCaptor.forClass(NoteDO.class);
+        verify(noteDOMapper).update(doCaptor.capture(), any());
+        assertEquals(NoteVisibleEnum.PUBLIC.getCode(), doCaptor.getValue().getVisible());
+        verify(redisTemplate).delete(Arrays.asList(
+                RedisKeyConstants.buildNoteDetailKey(noteId),
+                RedisKeyConstants.buildPublishedNoteListKey(authorId)
+        ));
+        verify(rocketMQTemplate).syncSend(MQConstants.TOPIC_DELETE_NOTE_LOCAL_CACHE, noteId);
+    }
+
+    @Test
+    void updateNote_whenVisibleProvided_shouldPersistVisibleAndClearPublishedListCache() {
+        Long noteId = 30007L;
+        Long authorId = 104L;
+        LoginUserContextHolder.setUserId(authorId);
+        when(noteDOMapper.selectById(noteId)).thenReturn(NoteDO.builder()
+                .id(noteId)
+                .creatorId(authorId)
+                .status(NoteStatusEnum.NORMAL.getCode())
+                .visible(NoteVisibleEnum.PRIVATE.getCode())
+                .contentUuid("uuid-30007")
+                .build());
+        when(keyValueRpcService.saveNoteContent("uuid-30007", "公开正文")).thenReturn(true);
+
+        Response<Void> rsp = noteService.updateNote(UpdateNoteReqDTO.builder()
+                .id(noteId)
+                .type(NoteTypeEnum.IMAGE_TEXT.getCode())
+                .imgUris(List.of("https://cdn.example.com/p.png"))
+                .title("恢复公开标题")
+                .content("公开正文")
+                .visible(NoteVisibleEnum.PUBLIC.getCode())
+                .build());
+
+        assertTrue(rsp.isSuccess());
+        ArgumentCaptor<NoteDO> doCaptor = ArgumentCaptor.forClass(NoteDO.class);
+        verify(noteDOMapper).updateById(doCaptor.capture());
+        assertEquals(NoteVisibleEnum.PUBLIC.getCode(), doCaptor.getValue().getVisible());
+        verify(redisTemplate).delete(Arrays.asList(
+                RedisKeyConstants.buildNoteDetailKey(noteId),
+                RedisKeyConstants.buildPublishedNoteListKey(authorId)
+        ));
+    }
 }

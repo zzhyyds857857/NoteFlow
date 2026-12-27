@@ -30,6 +30,15 @@
   box-sizing: border-box;
 }
 
+a {
+  text-decoration: none;
+  color: inherit;
+}
+
+a:hover {
+  text-decoration: none;
+}
+
 html,
 body {
   margin: 0;
@@ -76,6 +85,34 @@ body {
 
 .nf-btn-subtle:active:not(:disabled) {
   transform: scale(0.98);
+}
+
+/* 左侧导航与轻交互无下划线柔底反馈（仿小红书） */
+.nf-nav-item {
+  transition: background-color 160ms ease, color 160ms ease;
+}
+
+.nf-nav-item:hover {
+  background-color: var(--nf-surface-subtle);
+  color: var(--nf-ink) !important;
+}
+
+.nf-link-subtle {
+  color: var(--nf-ink-secondary);
+  transition: color 150ms ease;
+}
+
+.nf-link-subtle:hover {
+  color: var(--nf-ink);
+}
+
+.nf-link-muted {
+  color: var(--nf-ink-muted);
+  transition: color 150ms ease;
+}
+
+.nf-link-muted:hover {
+  color: var(--nf-ink);
 }
 
 /* 去边框透明画框瀑布流 */

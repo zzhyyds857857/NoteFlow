@@ -53,6 +53,12 @@ public class NoteController {
         return noteService.visibleOnlyMe(updateNoteVisibleOnlyMeReqDTO);
     }
 
+    @PostMapping(value = "/visible/public")
+    @ApiOperationLog(description = "笔记取消仅自己可见（设为公开）")
+    public Response<Void> visiblePublic(@Validated @RequestBody UpdateNoteVisibleOnlyMeReqDTO updateNoteVisibleOnlyMeReqDTO) {
+        return noteService.visiblePublic(updateNoteVisibleOnlyMeReqDTO);
+    }
+
     @PostMapping(value = "/top")
     @ApiOperationLog(description = "置顶/取消置顶笔记")
     public Response<?> topNote(@Validated @RequestBody TopNoteReqDTO topNoteReqDTO) {

@@ -1,13 +1,12 @@
 <template>
   <div class="space-y-4">
     <div class="flex items-center justify-between">
-      <h4 class="text-xs font-medium" style="color: var(--nf-ink-muted);">
+      <h4 class="text-[13px] font-normal" style="color: var(--nf-ink-muted);">
         {{ totalCount > 0 ? `共 ${totalCount} 条评论` : '评论区' }}
       </h4>
       <button
         type="button"
-        class="text-xs hover:underline cursor-pointer"
-        style="color: var(--nf-ink-muted);"
+        class="nf-link-muted px-2 py-0.5 rounded-full text-[12px] cursor-pointer hover:bg-[var(--nf-surface-subtle)] transition-colors"
         :disabled="loading"
         @click="refreshComments"
       >

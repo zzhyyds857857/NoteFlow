@@ -32,7 +32,7 @@
           <nav class="space-y-1.5">
             <RouterLink
               to="/discover"
-              class="w-full flex items-center gap-3.5 px-4 py-3 rounded-full text-[15px] transition-colors"
+              class="nf-nav-item w-full flex items-center gap-3.5 px-4 py-3 rounded-full text-[16px]"
               :style="navStyle(route.name === 'discover')"
             >
               <Compass class="w-5 h-5" />
@@ -41,7 +41,7 @@
 
             <button
               type="button"
-              class="w-full flex items-center gap-3.5 px-4 py-3 rounded-full text-[15px] cursor-pointer transition-colors text-left"
+              class="nf-nav-item w-full flex items-center gap-3.5 px-4 py-3 rounded-full text-[16px] cursor-pointer text-left"
               :style="navStyle(route.name === 'publish')"
               @click="goPublish"
             >
@@ -51,7 +51,7 @@
 
             <button
               type="button"
-              class="w-full flex items-center gap-3.5 px-4 py-3 rounded-full text-[15px] cursor-pointer transition-colors text-left"
+              class="nf-nav-item w-full flex items-center gap-3.5 px-4 py-3 rounded-full text-[16px] cursor-pointer text-left"
               :style="navStyle(isOwnProfileRoute)"
               @click="goMyProfile"
             >
@@ -61,7 +61,7 @@
 
             <button
               type="button"
-              class="w-full flex items-center gap-3.5 px-4 py-3 rounded-full text-[15px] cursor-pointer transition-colors text-left"
+              class="nf-nav-item w-full flex items-center gap-3.5 px-4 py-3 rounded-full text-[16px] cursor-pointer text-left"
               :style="navStyle(route.name === 'relations')"
               @click="goMyRelations"
             >

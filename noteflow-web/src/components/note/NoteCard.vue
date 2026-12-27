@@ -50,23 +50,23 @@
       </div>
     </div>
 
-    <!-- 透明画框下方文字与互动信息 -->
+    <!-- 透明画框下方文字与互动信息（仿小红书卡片字号与无下划线 hover 反馈） -->
     <div class="pt-2.5 px-1 space-y-2">
       <h3
-        class="text-[14px] font-medium leading-snug line-clamp-2 transition-colors group-hover:text-[var(--nf-brand)]"
+        class="text-[14px] font-medium leading-[1.45] line-clamp-2 transition-colors"
         style="color: var(--nf-ink);"
       >
         <HighlightText :text="note.title" :highlighted="note.highlightTitle" />
       </h3>
 
-      <div class="flex items-center justify-between gap-2 text-xs">
+      <div class="flex items-center justify-between gap-2 text-[12px]">
         <div
-          class="flex items-center gap-1.5 min-w-0"
+          class="group/author flex items-center gap-1.5 min-w-0"
           @click.stop="handleAuthorClick"
         >
           <UserAvatar :src="note.avatar" :name="note.nickname || '创作者'" :size="20" />
           <span
-            class="truncate hover:underline"
+            class="truncate transition-colors group-hover/author:text-[var(--nf-ink)]"
             style="color: var(--nf-ink-secondary);"
           >
             {{ note.nickname || 'NoteFlow 创作者' }}
@@ -75,7 +75,7 @@
 
         <div
           class="flex items-center gap-1 shrink-0 tabular-nums"
-          :style="{ color: note.isLiked ? 'var(--nf-like)' : 'var(--nf-ink-muted)' }"
+          :style="{ color: note.isLiked ? 'var(--nf-like)' : 'var(--nf-ink-secondary)' }"
         >
           <Heart class="w-3.5 h-3.5" :class="note.isLiked ? 'fill-current' : ''" />
           <span>{{ note.likeTotal ?? '0' }}</span>

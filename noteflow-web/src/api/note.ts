@@ -56,6 +56,14 @@ export function setNoteVisibleOnlyMe(id: EntityId) {
   })
 }
 
+export function setNoteVisiblePublic(id: EntityId) {
+  return requestData<void>({
+    url: '/note/note/visible/public',
+    method: 'POST',
+    data: { id },
+  })
+}
+
 export function setNoteTop(data: TopNoteReq) {
   return requestData<void>({
     url: '/note/note/top',
