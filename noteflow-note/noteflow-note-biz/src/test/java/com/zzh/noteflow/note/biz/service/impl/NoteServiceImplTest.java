@@ -185,7 +185,6 @@ class NoteServiceImplTest {
                 .contentUuid("uuid-20001")
                 .build();
         when(noteDOMapper.selectById(noteId)).thenReturn(existing);
-        when(noteDOMapper.selectOne(any())).thenReturn(existing);
         when(keyValueRpcService.saveNoteContent("uuid-20001", "更新后的正文")).thenReturn(true);
 
         UpdateNoteReqDTO req = UpdateNoteReqDTO.builder()
@@ -201,8 +200,72 @@ class NoteServiceImplTest {
 
         assertTrue(rsp.isSuccess());
         verify(topicDOMapper, never()).selectNameByPrimaryKey(anyLong());
-        verify(noteDOMapper).updateById(any(NoteDO.class));
+        ArgumentCaptor<NoteDO> noteCaptor = ArgumentCaptor.forClass(NoteDO.class);
+        verify(noteDOMapper).updateById(noteCaptor.capture());
+        assertEquals("uuid-20001", noteCaptor.getValue().getContentUuid());
         verify(keyValueRpcService).saveNoteContent("uuid-20001", "更新后的正文");
+    }
+
+    @Test
+    void updateNote_whenEmptyNoteUpdatedWithContent_shouldGenerateAndPersistContentUuid() {
+        Long noteId = 20003L;
+        NoteDO existing = NoteDO.builder()
+                .id(noteId)
+                .creatorId(104L)
+                .status(NoteStatusEnum.NORMAL.getCode())
+                .contentUuid(null)
+                .isContentEmpty(true)
+                .build();
+        when(noteDOMapper.selectById(noteId)).thenReturn(existing);
+        when(keyValueRpcService.saveNoteContent(anyString(), eq("新增的正文内容"))).thenReturn(true);
+
+        UpdateNoteReqDTO req = UpdateNoteReqDTO.builder()
+                .id(noteId)
+                .type(NoteTypeEnum.IMAGE_TEXT.getCode())
+                .imgUris(List.of("https://cdn.example.com/1.png"))
+                .title("无正文改有正文")
+                .content("新增的正文内容")
+                .topicId(null)
+                .build();
+
+        Response<Void> rsp = noteService.updateNote(req);
+
+        assertTrue(rsp.isSuccess());
+        ArgumentCaptor<NoteDO> noteCaptor = ArgumentCaptor.forClass(NoteDO.class);
+        verify(noteDOMapper).updateById(noteCaptor.capture());
+        String persistedUuid = noteCaptor.getValue().getContentUuid();
+        assertNotNull(persistedUuid);
+        assertFalse(persistedUuid.isBlank());
+        assertEquals(Boolean.FALSE, noteCaptor.getValue().getIsContentEmpty());
+        verify(keyValueRpcService).saveNoteContent(persistedUuid, "新增的正文内容");
+    }
+
+    @Test
+    void updateNote_whenEmptyNoteRemainsEmpty_shouldSkipDeleteNoteContent() {
+        Long noteId = 20004L;
+        NoteDO existing = NoteDO.builder()
+                .id(noteId)
+                .creatorId(104L)
+                .status(NoteStatusEnum.NORMAL.getCode())
+                .contentUuid(null)
+                .isContentEmpty(true)
+                .build();
+        when(noteDOMapper.selectById(noteId)).thenReturn(existing);
+
+        UpdateNoteReqDTO req = UpdateNoteReqDTO.builder()
+                .id(noteId)
+                .type(NoteTypeEnum.IMAGE_TEXT.getCode())
+                .imgUris(List.of("https://cdn.example.com/1.png"))
+                .title("仍为无正文")
+                .content(null)
+                .topicId(null)
+                .build();
+
+        Response<Void> rsp = noteService.updateNote(req);
+
+        assertTrue(rsp.isSuccess());
+        verify(keyValueRpcService, never()).deleteNoteContent(any());
+        verify(keyValueRpcService, never()).saveNoteContent(any(), any());
     }
 
     @Test

@@ -127,6 +127,11 @@
             <artifactId>noteflow-user-api</artifactId>
         </dependency>
 
+        <dependency>
+            <groupId>com.zzh</groupId>
+            <artifactId>noteflow-count-api</artifactId>
+        </dependency>
+
         <!-- Rocket MQ -->
         <dependency>
             <groupId>org.apache.rocketmq</groupId>

@@ -10,6 +10,7 @@ import com.zzh.framework.common.response.PageResponse;
 import com.zzh.framework.common.response.Response;
 import com.zzh.framework.common.util.DateUtils;
 import com.zzh.framework.common.util.JsonUtils;
+import com.zzh.noteflow.count.vo.FindUserCountsByIdRspVO;
 import com.zzh.noteflow.user.dto.resp.FindUserByIdRspVO;
 import com.zzh.noteflow.user.relation.biz.constant.MQConstants;
 import com.zzh.noteflow.user.relation.biz.constant.RedisKeyConstants;
@@ -22,6 +23,7 @@ import com.zzh.noteflow.user.relation.biz.enums.ResponseCodeEnum;
 import com.zzh.noteflow.user.relation.biz.model.dto.*;
 import com.zzh.noteflow.user.relation.biz.model.vo.FindFansUserRspVO;
 import com.zzh.noteflow.user.relation.biz.model.vo.FindFollowingUserRspVO;
+import com.zzh.noteflow.user.relation.biz.rpc.CountRpcService;
 import com.zzh.noteflow.user.relation.biz.rpc.UserRpcService;
 import com.zzh.noteflow.user.relation.biz.service.RelationService;
 import jakarta.annotation.Resource;
@@ -41,14 +43,18 @@ import org.springframework.stereotype.Service;
 import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 @Slf4j
 public class RelationServiceImpl implements RelationService {
     @Resource
     private UserRpcService userRpcService;
+    @Resource
+    private CountRpcService countRpcService;
     @Resource
     private RedisTemplate<String, Object> redisTemplate;
     @Resource
@@ -514,16 +520,38 @@ public class RelationServiceImpl implements RelationService {
      */
     private List<FindFansUserRspVO> rpcUserServiceAndCountServiceAndDTO2VO(List<Long> userIds, List<FindFansUserRspVO> findFansUserRspVOS) {
         List<FindUserByIdRspVO> findUserByIdRspVOS = userRpcService.findByIds(userIds);
-        
-        if(CollUtil.isNotEmpty(findUserByIdRspVOS)){
+
+        if (CollUtil.isNotEmpty(findUserByIdRspVOS)) {
+            // 批量查询粉丝的计数数据（笔记数、粉丝数），下游异常时降级为默认值 0L
+            Map<Long, FindUserCountsByIdRspVO> countMap = Collections.emptyMap();
+            try {
+                List<FindUserCountsByIdRspVO> userCounts = countRpcService.findUsersCountByIds(userIds);
+                if (CollUtil.isNotEmpty(userCounts)) {
+                    countMap = userCounts.stream()
+                            .filter(vo -> Objects.nonNull(vo.getUserId()))
+                            .collect(Collectors.toMap(
+                                    FindUserCountsByIdRspVO::getUserId,
+                                    vo -> vo,
+                                    (a, b) -> a));
+                }
+            } catch (Exception e) {
+                log.warn("## 批量查询粉丝计数异常，降级为默认 0: userIds={}", userIds, e);
+            }
+
+            Map<Long, FindUserCountsByIdRspVO> finalCountMap = countMap;
             findFansUserRspVOS = findUserByIdRspVOS.stream()
-                    .map(findUserByIdRspVO -> FindFansUserRspVO.builder()
-                            .userId(findUserByIdRspVO.getId())
-                            .avatar(findUserByIdRspVO.getAvatar())
-                            .nickname(findUserByIdRspVO.getNickName())
-                            .noteTotal(0L) // TODO: 这块的数据暂无，后续补充
-                            .fansTotal(0L) // TODO: 这块的数据暂无，后续补充
-                            .build())
+                    .map(findUserByIdRspVO -> {
+                        FindUserCountsByIdRspVO counts = finalCountMap.get(findUserByIdRspVO.getId());
+                        long noteTotal = (Objects.nonNull(counts) && Objects.nonNull(counts.getNoteTotal())) ? counts.getNoteTotal() : 0L;
+                        long fansTotal = (Objects.nonNull(counts) && Objects.nonNull(counts.getFansTotal())) ? counts.getFansTotal() : 0L;
+                        return FindFansUserRspVO.builder()
+                                .userId(findUserByIdRspVO.getId())
+                                .avatar(findUserByIdRspVO.getAvatar())
+                                .nickname(findUserByIdRspVO.getNickName())
+                                .noteTotal(noteTotal)
+                                .fansTotal(fansTotal)
+                                .build();
+                    })
                     .toList();
         }
         return findFansUserRspVOS;

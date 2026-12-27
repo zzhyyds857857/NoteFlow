@@ -4,6 +4,8 @@ import com.zzh.noteflow.count.biz.domain.dataobject.UserCountDO;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import org.apache.ibatis.annotations.Param;
 
+import java.util.List;
+
 /**
  * <p>
  * 用户计数表 Mapper 接口
@@ -51,4 +53,11 @@ public interface UserCountDOMapper extends BaseMapper<UserCountDO> {
      * @return
      */
     UserCountDO selectByUserId(Long userId);
+
+    /**
+     * 根据用户 ID 集合批量查询
+     * @param userIds
+     * @return
+     */
+    List<UserCountDO> selectByUserIds(@Param("userIds") List<Long> userIds);
 }

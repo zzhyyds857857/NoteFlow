@@ -105,8 +105,8 @@ flowchart LR
 ## 快速开始与测试
 
 ### 1. 初始化数据库与中间件
-- 中间件：MySQL 8（库名 `noteflow`）、Redis（需 RedisBloom 模块）、RocketMQ、Nacos（命名空间 `noteflow`）、Cassandra、Elasticsearch（搜索按需）、XXL-JOB（对账按需）。
-- 导入表结构：全新环境执行 [`sql/schema.sql`](sql/schema.sql)（18 张核心表）；存量库升级执行 [`sql/migrations/`](sql/migrations/)。
+- 中间件：MySQL 8（业务库 `noteflow` + Leaf 号段库 `leaf`）、Redis（需 RedisBloom 模块）、RocketMQ、Nacos（命名空间 `noteflow`）、Cassandra、Elasticsearch（搜索按需）、XXL-JOB（对账按需）。
+- 导入表结构：全新环境执行 [`sql/schema.sql`](sql/schema.sql)（18 张核心业务表）与 [`sql/leaf_schema.sql`](sql/leaf_schema.sql)（`leaf.leaf_alloc` 分布式号段表）；存量库升级执行 [`sql/migrations/`](sql/migrations/)。
 - 环境配置：各服务敏感配置放在未入库的 `application-dev.yml`，公共配置支持环境变量覆盖：`NACOS_SERVER_ADDR`、`SENTINEL_DASHBOARD`、`REDIS_HOST`、`REDIS_PORT`、`REDIS_PASSWORD`。
 
 ### 2. 编译与核心单元测试（零外部中间件依赖）
@@ -115,11 +115,13 @@ flowchart LR
 # 全仓编译
 mvn clean install -DskipTests
 
-# 运行核心单元测试（缓存防穿透/SingleFlight/锁、点赞终态合并与排序、事务消息、MQ 补偿熔断、网关限流键解析）
-mvn test -pl noteflow-gateway,noteflow-note/noteflow-note-biz,noteflow-comment/noteflow-comment-biz -am \
-  -Dtest="LikeUnlikeNoteConsumerTest,NoteDetailCacheManagerTest,NoteServiceImplTest,HeatCalculatorTest,MqRetryJobTest,RateLimiterConfigTest" \
-  -Dsurefire.failIfNoSpecifiedTests=false
+# 运行全部 10 个核心单元测试（网关限流、用户资料自愈、关注/粉丝列表与批量计数、缓存防穿透/SingleFlight/锁、点赞终态合并与排序、笔记事务发布/更新/私密隔离、评论分页与补偿熔断）
+mvn test -pl noteflow-gateway,noteflow-user/noteflow-user-biz,noteflow-user-relation/noteflow-user-relation-biz,noteflow-count/noteflow-count-biz,noteflow-note/noteflow-note-biz,noteflow-comment/noteflow-comment-biz -am \
+  -Dtest="RateLimiterConfigTest,UserServiceImplTest,RelationServiceImplTest,UserCountServiceImplTest,NoteDetailCacheManagerTest,LikeUnlikeNoteConsumerTest,NoteServiceImplTest,MqRetryJobTest,HeatCalculatorTest,CommentServiceImplTest" \
+  -Dsurefire.failIfNoSpecifiedTests=false -DfailIfNoTests=false
 ```
+
+> 集群启动后可使用跨平台接口冒烟脚本做全链路回归验收，用法见 [`scripts/e2e/README.md`](scripts/e2e/README.md)。
 
 ### 3. 启动顺序与关键开关
 - 推荐启动顺序：`user` → `kv` → `note` → `count` → `comment` → `user-relation` → `search` → `oss` → `auth` → `gateway`（`data-align`、`distributed-id-generator` 按需）。

@@ -28,4 +28,13 @@
         select id, user_id, fans_total, following_total, note_total, like_total, collect_total
         from t_user_count where user_id = #{userId}
     </select>
+
+    <select id="selectByUserIds" resultType="com.zzh.noteflow.count.biz.domain.dataobject.UserCountDO">
+        select id, user_id, fans_total, following_total, note_total, like_total, collect_total
+        from t_user_count
+        where user_id in
+        <foreach collection="userIds" open="(" separator="," close=")" item="userId">
+            #{userId}
+        </foreach>
+    </select>
 </mapper>

@@ -6,8 +6,11 @@ import com.zzh.framework.biz.operationlog.aspect.ApiOperationLog;
 import com.zzh.framework.common.response.Response;
 import com.zzh.framework.common.util.JsonUtils;
 import com.zzh.noteflow.count.biz.service.UserCountService;
-import com.zzh.noteflow.count.vo.FindUserCountsByIdRspVO;
 import com.zzh.noteflow.count.dto.FindUserCountsByIdReqDTO;
+import com.zzh.noteflow.count.dto.FindUserCountsByIdsReqDTO;
+import com.zzh.noteflow.count.vo.FindUserCountsByIdRspVO;
+
+import java.util.List;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.validation.annotation.Validated;
@@ -30,6 +33,12 @@ public class UserCountController {
     @SentinelResource(value = "findUserCountData4Controller", blockHandler = "controllerBlockHandler")
     public Response<FindUserCountsByIdRspVO> findUserCountData(@Validated @RequestBody FindUserCountsByIdReqDTO findUserCountsByIdReqDTO) {
         return userCountService.findUserCountData(findUserCountsByIdReqDTO);
+    }
+
+    @PostMapping(value = "/users/data")
+    @ApiOperationLog(description = "批量获取用户计数数据")
+    public Response<List<FindUserCountsByIdRspVO>> findUsersCountData(@Validated @RequestBody FindUserCountsByIdsReqDTO findUserCountsByIdsReqDTO) {
+        return userCountService.findUsersCountData(findUserCountsByIdsReqDTO);
     }
 
     /**

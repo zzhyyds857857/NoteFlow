@@ -4,6 +4,7 @@ import com.zzh.framework.common.response.Response;
 import com.zzh.noteflow.count.constant.ApiConstants;
 import com.zzh.noteflow.count.dto.FindNoteCountsByIdsReqDTO;
 import com.zzh.noteflow.count.dto.FindUserCountsByIdReqDTO;
+import com.zzh.noteflow.count.dto.FindUserCountsByIdsReqDTO;
 import com.zzh.noteflow.count.fallback.CountFeignApiFallback;
 import com.zzh.noteflow.count.vo.FindNoteCountsByIdRspVO;
 import com.zzh.noteflow.count.vo.FindUserCountsByIdRspVO;
@@ -31,6 +32,15 @@ public interface CountFeignApi {
      */
     @PostMapping(value = PREFIX + "/user/data")
     Response<FindUserCountsByIdRspVO> findUserCount(@RequestBody FindUserCountsByIdReqDTO findUserCountsByIdReqDTO);
+
+    /**
+     * 批量查询用户计数
+     *
+     * @param findUserCountsByIdsReqDTO
+     * @return
+     */
+    @PostMapping(value = PREFIX + "/users/data")
+    Response<List<FindUserCountsByIdRspVO>> findUsersCount(@RequestBody FindUserCountsByIdsReqDTO findUserCountsByIdsReqDTO);
 
     /**
      * 批量查询笔记计数

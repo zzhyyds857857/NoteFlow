@@ -416,8 +416,9 @@ public class NoteServiceImpl implements NoteService {
         Long currUserId = LoginUserContextHolder.getUserId();
         NoteDO selectNoteDO = noteDOMapper.selectById(noteId);
 
-        // 笔记不存在
-        if (Objects.isNull(selectNoteDO)) {
+        // 笔记不存在或非正常状态
+        if (Objects.isNull(selectNoteDO)
+                || !Objects.equals(selectNoteDO.getStatus(), NoteStatusEnum.NORMAL.getCode())) {
             throw new BizException(ResponseCodeEnum.NOTE_NOT_FOUND);
         }
 
@@ -441,12 +442,20 @@ public class NoteServiceImpl implements NoteService {
         String noteDetailRedisKey = RedisKeyConstants.buildNoteDetailKey(noteId);
         redisTemplate.delete(noteDetailRedisKey);
 
-        // 更新笔记元数据表 t_note
+        // 笔记正文与 contentUuid 处理：
+        // 若将无正文笔记更新为有正文笔记，提前生成 UUID 并随元数据一起写回 t_note
         String content = updateNoteReqDTO.getContent();
+        String originalContentUuid = selectNoteDO.getContentUuid();
+        String targetContentUuid = StringUtils.isNotBlank(content)
+                ? (StringUtils.isBlank(originalContentUuid) ? UUID.randomUUID().toString() : originalContentUuid)
+                : originalContentUuid;
+
+        // 更新笔记元数据表 t_note
         NoteDO noteDO = NoteDO.builder()
                 .id(noteId)
                 .title(updateNoteReqDTO.getTitle())
                 .isContentEmpty(StringUtils.isBlank(content))
+                .contentUuid(targetContentUuid)
                 .topicId(topicId)
                 .topicName(topicName)
                 .type(type)
@@ -466,27 +475,15 @@ public class NoteServiceImpl implements NoteService {
         rocketMQTemplate.syncSend(MQConstants.TOPIC_DELETE_NOTE_LOCAL_CACHE,noteId);//表示同步发送 MQ
         log.info("====> MQ：删除笔记本地缓存发送成功...");
 
-        LambdaQueryWrapper<NoteDO> queryWrapper = new LambdaQueryWrapper<>();
-        queryWrapper.eq(NoteDO::getStatus, NoteStatusEnum.NORMAL.getCode());
-        queryWrapper.eq(NoteDO::getId, noteId);
-
         // 笔记内容更新
-        // 查询此篇笔记内容对应的 UUID
-        NoteDO noteDO1 = noteDOMapper.selectOne(queryWrapper);
-
-        String contentUuid = noteDO1.getContentUuid();
-
-        // 笔记内容是否更新成功
-        boolean isUpdateContentSuccess = false;
-        if(StringUtils.isBlank(content)){
-            // 若笔记内容为空，则删除 K-V 存储
-            isUpdateContentSuccess = keyValueRpcService.deleteNoteContent(contentUuid);
-        }
-        else {
-            // 若将无内容的笔记，更新为了有内容的笔记，需要重新生成 UUID
-            contentUuid = StringUtils.isBlank(contentUuid) ? UUID.randomUUID().toString() : contentUuid;
+        boolean isUpdateContentSuccess;
+        if (StringUtils.isBlank(content)) {
+            // 仅当原笔记存在 contentUuid 时才删除 K-V 存储，避免对无正文笔记传入 null UUID 引发异常
+            isUpdateContentSuccess = StringUtils.isBlank(originalContentUuid)
+                    || keyValueRpcService.deleteNoteContent(originalContentUuid);
+        } else {
             // 调用 K-V 更新短文本
-            isUpdateContentSuccess = keyValueRpcService.saveNoteContent(contentUuid, content);
+            isUpdateContentSuccess = keyValueRpcService.saveNoteContent(targetContentUuid, content);
         }
 
         // 如果更新失败，抛出业务异常，回滚事务

@@ -1,10 +1,14 @@
 package com.zzh.noteflow.user.relation.biz.service.impl;
 
 import com.zzh.framework.common.response.PageResponse;
+import com.zzh.noteflow.count.vo.FindUserCountsByIdRspVO;
 import com.zzh.noteflow.user.dto.resp.FindUserByIdRspVO;
 import com.zzh.noteflow.user.relation.biz.constant.RedisKeyConstants;
+import com.zzh.noteflow.user.relation.biz.model.dto.FindFansListReqDTO;
 import com.zzh.noteflow.user.relation.biz.model.dto.FindFollowingListReqDTO;
+import com.zzh.noteflow.user.relation.biz.model.vo.FindFansUserRspVO;
 import com.zzh.noteflow.user.relation.biz.model.vo.FindFollowingUserRspVO;
+import com.zzh.noteflow.user.relation.biz.rpc.CountRpcService;
 import com.zzh.noteflow.user.relation.biz.rpc.UserRpcService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -37,6 +41,9 @@ class RelationServiceImplTest {
 
     @Mock
     private UserRpcService userRpcService;
+
+    @Mock
+    private CountRpcService countRpcService;
 
     @InjectMocks
     private RelationServiceImpl relationService;
@@ -100,5 +107,59 @@ class RelationServiceImplTest {
         assertNull(rsp.getData());
         assertEquals(5L, rsp.getTotalCount());
         verify(userRpcService, never()).findByIds(anyList());
+    }
+
+    @Test
+    void findFansList_whenCacheHit_shouldHydrateNoteTotalAndFansTotalFromCountRpc() {
+        Long targetUserId = 105L;
+        String fansKey = RedisKeyConstants.buildUserFansKey(targetUserId);
+
+        when(zSetOperations.zCard(fansKey)).thenReturn(2L);
+        when(zSetOperations.reverseRangeByScore(fansKey, Double.NEGATIVE_INFINITY, Double.POSITIVE_INFINITY, 0L, 10L))
+                .thenReturn(new LinkedHashSet<>(List.of("104", "106")));
+        when(userRpcService.findByIds(List.of(104L, 106L))).thenReturn(List.of(
+                FindUserByIdRspVO.builder().id(104L).nickName("粉丝A").avatar("a.png").build(),
+                FindUserByIdRspVO.builder().id(106L).nickName("粉丝B").avatar("b.png").build()
+        ));
+        when(countRpcService.findUsersCountByIds(List.of(104L, 106L))).thenReturn(List.of(
+                FindUserCountsByIdRspVO.builder().userId(104L).noteTotal(12L).fansTotal(34L).build()
+        ));
+
+        PageResponse<FindFansUserRspVO> rsp = relationService.findFansList(
+                FindFansListReqDTO.builder().userId(targetUserId).pageNo(1).build());
+
+        assertTrue(rsp.isSuccess());
+        assertEquals(2, rsp.getData().size());
+        assertEquals(104L, rsp.getData().get(0).getUserId());
+        assertEquals(12L, rsp.getData().get(0).getNoteTotal());
+        assertEquals(34L, rsp.getData().get(0).getFansTotal());
+        // 未返回计数的粉丝兜底为 0
+        assertEquals(106L, rsp.getData().get(1).getUserId());
+        assertEquals(0L, rsp.getData().get(1).getNoteTotal());
+        assertEquals(0L, rsp.getData().get(1).getFansTotal());
+    }
+
+    @Test
+    void findFansList_whenCountRpcFails_shouldDegradeCountsToZero() {
+        Long targetUserId = 105L;
+        String fansKey = RedisKeyConstants.buildUserFansKey(targetUserId);
+
+        when(zSetOperations.zCard(fansKey)).thenReturn(1L);
+        when(zSetOperations.reverseRangeByScore(fansKey, Double.NEGATIVE_INFINITY, Double.POSITIVE_INFINITY, 0L, 10L))
+                .thenReturn(new LinkedHashSet<>(List.of("104")));
+        when(userRpcService.findByIds(List.of(104L))).thenReturn(List.of(
+                FindUserByIdRspVO.builder().id(104L).nickName("粉丝A").avatar("a.png").build()
+        ));
+        when(countRpcService.findUsersCountByIds(List.of(104L)))
+                .thenThrow(new RuntimeException("count service timeout"));
+
+        PageResponse<FindFansUserRspVO> rsp = relationService.findFansList(
+                FindFansListReqDTO.builder().userId(targetUserId).pageNo(1).build());
+
+        assertTrue(rsp.isSuccess());
+        assertEquals(1, rsp.getData().size());
+        assertEquals(104L, rsp.getData().get(0).getUserId());
+        assertEquals(0L, rsp.getData().get(0).getNoteTotal());
+        assertEquals(0L, rsp.getData().get(0).getFansTotal());
     }
 }

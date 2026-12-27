@@ -1,0 +1,64 @@
+name: NoteFlow CI
+
+on:
+  push:
+    branches: [ master ]
+  pull_request:
+    branches: [ master ]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend-test:
+    name: Backend Compile & Unit Tests (JDK 17)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+
+      - name: Full Reactor Test-Compile
+        run: mvn -B test-compile
+
+      - name: Run Zero-Dependency Core Unit Tests
+        run: >
+          mvn -B test
+          -pl noteflow-gateway,noteflow-user/noteflow-user-biz,noteflow-user-relation/noteflow-user-relation-biz,noteflow-count/noteflow-count-biz,noteflow-note/noteflow-note-biz,noteflow-comment/noteflow-comment-biz
+          -am
+          -Dtest="RateLimiterConfigTest,UserServiceImplTest,RelationServiceImplTest,UserCountServiceImplTest,NoteDetailCacheManagerTest,LikeUnlikeNoteConsumerTest,NoteServiceImplTest,MqRetryJobTest,HeatCalculatorTest,CommentServiceImplTest"
+          -Dsurefire.failIfNoSpecifiedTests=false
+          -DfailIfNoTests=false
+
+  frontend-build:
+    name: Frontend Typecheck & Build (Node 22)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: noteflow-web
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: noteflow-web/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: TypeScript typecheck
+        run: npx vue-tsc --noEmit
+
+      - name: Production build
+        run: npm run build

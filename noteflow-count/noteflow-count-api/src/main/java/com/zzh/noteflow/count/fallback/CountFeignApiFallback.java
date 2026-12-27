@@ -5,6 +5,7 @@ import com.zzh.framework.common.response.Response;
 import com.zzh.noteflow.count.api.CountFeignApi;
 import com.zzh.noteflow.count.dto.FindNoteCountsByIdsReqDTO;
 import com.zzh.noteflow.count.dto.FindUserCountsByIdReqDTO;
+import com.zzh.noteflow.count.dto.FindUserCountsByIdsReqDTO;
 import com.zzh.noteflow.count.vo.FindNoteCountsByIdRspVO;
 import com.zzh.noteflow.count.vo.FindUserCountsByIdRspVO;
 import org.springframework.stereotype.Component;
@@ -34,6 +35,29 @@ public class CountFeignApiFallback implements CountFeignApi {
                 .fansTotal(0L)
                 .collectTotal(0L)
                 .build());
+    }
+
+    /**
+     * 批量查询用户计数降级
+     *
+     * @param findUserCountsByIdsReqDTO
+     * @return
+     */
+    @Override
+    public Response<List<FindUserCountsByIdRspVO>> findUsersCount(FindUserCountsByIdsReqDTO findUserCountsByIdsReqDTO) {
+        List<FindUserCountsByIdRspVO> rspList = Lists.newArrayList();
+        List<Long> userIds = findUserCountsByIdsReqDTO.getUserIds();
+        if (userIds != null) {
+            userIds.forEach(userId -> rspList.add(FindUserCountsByIdRspVO.builder()
+                    .userId(userId)
+                    .noteTotal(0L)
+                    .likeTotal(0L)
+                    .followingTotal(0L)
+                    .fansTotal(0L)
+                    .collectTotal(0L)
+                    .build()));
+        }
+        return Response.success(rspList);
     }
 
     /**
