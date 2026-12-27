@@ -12,6 +12,7 @@ import com.zzh.noteflow.count.biz.model.dto.AggregationCountLikeUnlikeNoteMqDTO;
 import com.zzh.noteflow.count.biz.model.dto.CountLikeUnlikeNoteMqDTO;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
+import jakarta.annotation.PreDestroy;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
@@ -56,6 +57,16 @@ public class CountNoteLikeConsumer implements RocketMQListener<String> {
     public void onMessage(String body) {
         // 往 bufferTrigger 中添加元素
         bufferTrigger.enqueue(body);
+    }
+
+    @PreDestroy
+    public void destroy() {
+        try {
+            log.info("==> 【笔记点赞数】优雅停机，手动刷出 BufferTrigger 残留缓冲数据...");
+            bufferTrigger.manuallyDoTrigger();
+        } catch (Exception e) {
+            log.error("==> 【笔记点赞数】优雅停机刷盘异常: ", e);
+        }
     }
 
     void consumeMessage(List<String> bodys) {

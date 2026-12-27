@@ -10,7 +10,7 @@ import jakarta.annotation.Resource;
 import org.springframework.stereotype.Service;
 
 /**
- * 评论服务门面实现：对外保持 CommentService 契约不变，按命令/查询/点赞委托给对应领域服务。
+ * 评论服务门面实现：对外保持 CommentService 契约不变，按命令/一级查询/二级查询/点赞委托给对应领域服务。
  */
 @Service
 public class CommentServiceImpl implements CommentService {
@@ -18,7 +18,9 @@ public class CommentServiceImpl implements CommentService {
     @Resource
     private CommentCommandService commentCommandService;
     @Resource
-    private CommentQueryService commentQueryService;
+    private CommentOneLevelQueryService commentOneLevelQueryService;
+    @Resource
+    private CommentChildQueryService commentChildQueryService;
     @Resource
     private CommentLikeService commentLikeService;
 
@@ -29,12 +31,12 @@ public class CommentServiceImpl implements CommentService {
 
     @Override
     public PageResponse<FindCommentItemRspVO> findCommentPageList(FindCommentPageListReqDTO findCommentPageListReqDTO) {
-        return commentQueryService.findCommentPageList(findCommentPageListReqDTO);
+        return commentOneLevelQueryService.findCommentPageList(findCommentPageListReqDTO);
     }
 
     @Override
     public PageResponse<FindChildCommentItemRspVO> findChildCommentPageList(FindChildCommentPageListReqDTO findChildCommentPageListReqDTO) {
-        return commentQueryService.findChildCommentPageList(findChildCommentPageListReqDTO);
+        return commentChildQueryService.findChildCommentPageList(findChildCommentPageListReqDTO);
     }
 
     @Override

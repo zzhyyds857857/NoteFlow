@@ -11,6 +11,7 @@ import com.zzh.noteflow.comment.biz.domain.dataobject.CommentDO;
 import com.zzh.noteflow.comment.biz.domain.mapper.CommentDOMapper;
 import com.zzh.noteflow.comment.biz.enums.CommentLevelEnum;
 import com.zzh.noteflow.comment.biz.model.dto.CountPublishCommentMqDTO;
+import jakarta.annotation.PreDestroy;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.rocketmq.spring.annotation.RocketMQMessageListener;
@@ -50,6 +51,16 @@ public class OneLevelCommentFirstReplyCommentIdUpdateConsumer implements RocketM
     public void onMessage(String body) {
         // 往 bufferTrigger 中添加元素
         bufferTrigger.enqueue(body);
+    }
+
+    @PreDestroy
+    public void destroy() {
+        try {
+            log.info("==> 【一级评论 first_reply_comment_id 更新】优雅停机，手动刷出 BufferTrigger 残留缓冲数据...");
+            bufferTrigger.manuallyDoTrigger();
+        } catch (Exception e) {
+            log.error("==> 【一级评论 first_reply_comment_id 更新】优雅停机刷盘异常: ", e);
+        }
     }
 
     private void consumeMessage(List<String> bodys) {

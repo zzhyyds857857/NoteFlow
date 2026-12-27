@@ -6,7 +6,7 @@ spring:
   cloud:
     nacos:
       config:
-        server-addr: ${NACOS_SERVER_ADDR:192.168.100.128:8848} # 指定 Nacos 配置中心的服务器地址
+        server-addr: ${NACOS_SERVER_ADDR:127.0.0.1:8848} # 指定 Nacos 配置中心的服务器地址
         prefix: ${spring.application.name} # 配置 Data Id 前缀，这里使用应用名称作为前缀
         group: DEFAULT_GROUP # 所属组
         namespace: noteflow # 命名空间
@@ -16,15 +16,15 @@ spring:
         enabled: true # 启用服务发现
         group: DEFAULT_GROUP # 所属组
         namespace: noteflow # 命名空间
-        server-addr: ${NACOS_SERVER_ADDR:192.168.100.128:8848} # Nacos 服务器地址
+        server-addr: ${NACOS_SERVER_ADDR:127.0.0.1:8848} # Nacos 服务器地址
     sentinel:
       transport:
         port: 8719 # Sentinel Server 端口
-        dashboard: ${SENTINEL_DASHBOARD:192.168.100.128:8858} # Sentinel 控制台端口
+        dashboard: ${SENTINEL_DASHBOARD:127.0.0.1:8858} # Sentinel 控制台端口
       datasource:
         flow-rule: # 自定义数据源名称（可随意命名）
           nacos: # 数据源类型为 Nacos（Sentinel规则存储和动态配置）
-            serverAddr: ${NACOS_SERVER_ADDR:192.168.100.128:8848} # Nacos服务器地址
+            serverAddr: ${NACOS_SERVER_ADDR:127.0.0.1:8848} # Nacos服务器地址
             namespace: noteflow # 命名空间
             groupId: DEFAULT_GROUP # 所属组
             dataId: sentinel-count # 数据 ID（Sentinel 规则的唯一标识，对应 Nacos 中配置的 Data ID）

@@ -1,7 +1,9 @@
 package com.zzh.noteflow.gateway.filter;
 
 import com.zzh.framework.common.constant.GlobalConstants;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.slf4j.MDC;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.cloud.gateway.filter.GlobalFilter;
 import org.springframework.core.annotation.Order;
@@ -17,7 +19,10 @@ import java.util.UUID;
  */
 @Component
 @Order(-200)
+@Slf4j
 public class TraceIdGlobalFilter implements GlobalFilter {
+
+    private static final String MDC_TRACE_ID_KEY = "traceId";
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
@@ -26,6 +31,15 @@ public class TraceIdGlobalFilter implements GlobalFilter {
             traceId = UUID.randomUUID().toString().replace("-", "");
         }
         final String finalTraceId = traceId;
+
+        MDC.put(MDC_TRACE_ID_KEY, finalTraceId);
+        try {
+            log.info("==> Gateway 请求入口: {} {}",
+                    exchange.getRequest().getMethod(),
+                    exchange.getRequest().getURI().getRawPath());
+        } finally {
+            MDC.remove(MDC_TRACE_ID_KEY);
+        }
 
         exchange.getResponse().getHeaders().set(GlobalConstants.TRACE_ID_HEADER, finalTraceId);
 

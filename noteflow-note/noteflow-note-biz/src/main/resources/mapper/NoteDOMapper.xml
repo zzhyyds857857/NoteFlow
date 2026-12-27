@@ -3,7 +3,7 @@
 <mapper namespace="com.zzh.noteflow.note.biz.domain.mapper.NoteDOMapper">
 
     <select id="selectPublishedNoteListByUserIdAndCursor" resultType="com.zzh.noteflow.note.biz.domain.dataobject.NoteDO">
-        select id, title, creator_id, is_top, type, img_uris, video_uri from t_note
+        select id, title, creator_id, is_top, type, img_uris, video_uri, visible from t_note
         where creator_id = #{creatorId} and status = 1
         <if test="!includePrivate">
             and visible = 0

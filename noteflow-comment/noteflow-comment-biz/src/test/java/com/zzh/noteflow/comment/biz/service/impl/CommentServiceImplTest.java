@@ -70,7 +70,8 @@ class CommentServiceImplTest {
     private ThreadPoolTaskExecutor threadPoolTaskExecutor;
 
     private CommentCacheManager commentCacheManager;
-    private CommentQueryService commentQueryService;
+    private CommentCacheSyncService commentCacheSyncService;
+    private CommentOneLevelQueryService commentOneLevelQueryService;
     private CommentServiceImpl commentService;
 
     @BeforeAll
@@ -83,16 +84,23 @@ class CommentServiceImplTest {
     @BeforeEach
     void setUp() {
         commentCacheManager = new CommentCacheManager();
-        commentQueryService = new CommentQueryService();
-        ReflectionTestUtils.setField(commentQueryService, "commentDOMapper", commentDOMapper);
-        ReflectionTestUtils.setField(commentQueryService, "keyValueRpcService", keyValueRpcService);
-        ReflectionTestUtils.setField(commentQueryService, "userRpcService", userRpcService);
-        ReflectionTestUtils.setField(commentQueryService, "redisTemplate", redisTemplate);
-        ReflectionTestUtils.setField(commentQueryService, "threadPoolTaskExecutor", threadPoolTaskExecutor);
-        ReflectionTestUtils.setField(commentQueryService, "commentCacheManager", commentCacheManager);
+        commentCacheSyncService = new CommentCacheSyncService();
+        ReflectionTestUtils.setField(commentCacheSyncService, "commentDOMapper", commentDOMapper);
+        ReflectionTestUtils.setField(commentCacheSyncService, "redisTemplate", redisTemplate);
+        ReflectionTestUtils.setField(commentCacheSyncService, "threadPoolTaskExecutor", threadPoolTaskExecutor);
+        ReflectionTestUtils.setField(commentCacheSyncService, "commentCacheManager", commentCacheManager);
+
+        commentOneLevelQueryService = new CommentOneLevelQueryService();
+        ReflectionTestUtils.setField(commentOneLevelQueryService, "commentDOMapper", commentDOMapper);
+        ReflectionTestUtils.setField(commentOneLevelQueryService, "keyValueRpcService", keyValueRpcService);
+        ReflectionTestUtils.setField(commentOneLevelQueryService, "userRpcService", userRpcService);
+        ReflectionTestUtils.setField(commentOneLevelQueryService, "redisTemplate", redisTemplate);
+        ReflectionTestUtils.setField(commentOneLevelQueryService, "threadPoolTaskExecutor", threadPoolTaskExecutor);
+        ReflectionTestUtils.setField(commentOneLevelQueryService, "commentCacheManager", commentCacheManager);
+        ReflectionTestUtils.setField(commentOneLevelQueryService, "commentCacheSyncService", commentCacheSyncService);
 
         commentService = new CommentServiceImpl();
-        ReflectionTestUtils.setField(commentService, "commentQueryService", commentQueryService);
+        ReflectionTestUtils.setField(commentService, "commentOneLevelQueryService", commentOneLevelQueryService);
 
         lenient().when(redisTemplate.opsForHash()).thenReturn(hashOperations);
         lenient().when(redisTemplate.opsForZSet()).thenReturn(zSetOperations);

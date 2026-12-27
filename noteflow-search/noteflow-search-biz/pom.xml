@@ -38,6 +38,13 @@
             <scope>test</scope>
         </dependency>
 
+        <!-- 支持在单元测试中 Mock Elasticsearch RestHighLevelClient 的 final 方法 -->
+        <dependency>
+            <groupId>org.mockito</groupId>
+            <artifactId>mockito-inline</artifactId>
+            <scope>test</scope>
+        </dependency>
+
         <!-- 业务接口日志组件 -->
         <dependency>
             <groupId>com.zzh</groupId>

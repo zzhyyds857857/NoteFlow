@@ -9,6 +9,7 @@ import com.zzh.noteflow.count.biz.constant.RedisKeyConstants;
 import com.zzh.noteflow.count.biz.domain.mapper.CommentDOMapper;
 import com.zzh.noteflow.count.biz.enums.CommentLevelEnum;
 import com.zzh.noteflow.count.biz.model.dto.CountPublishCommentMqDTO;
+import jakarta.annotation.PreDestroy;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.rocketmq.client.producer.SendCallback;
@@ -53,6 +54,16 @@ public class CountNoteChildCommentConsumer implements RocketMQListener<String> {
     @Override
     public void onMessage(String body) {
         bufferTrigger.enqueue(body);
+    }
+
+    @PreDestroy
+    public void destroy() {
+        try {
+            log.info("==> 【笔记二级评论数】优雅停机，手动刷出 BufferTrigger 残留缓冲数据...");
+            bufferTrigger.manuallyDoTrigger();
+        } catch (Exception e) {
+            log.error("==> 【笔记二级评论数】优雅停机刷盘异常: ", e);
+        }
     }
 
     private void consumeMessage(List<String> bodys) {

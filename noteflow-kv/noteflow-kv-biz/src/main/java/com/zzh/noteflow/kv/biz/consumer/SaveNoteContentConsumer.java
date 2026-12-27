@@ -14,6 +14,8 @@ import org.apache.rocketmq.spring.core.RocketMQListener;
 
 import org.springframework.stereotype.Component;
 
+import java.nio.charset.StandardCharsets;
+
 @Component
 @RocketMQMessageListener(consumerGroup = "noteflow_group_" + MQConstants.TOPIC_PUBLISH_NOTE_TRANSACTION, // Group 组
         topic = MQConstants.TOPIC_PUBLISH_NOTE_TRANSACTION // 消费的主题 Topic
@@ -25,8 +27,8 @@ public class SaveNoteContentConsumer implements RocketMQListener<Message> {
     private NoteContentService noteContentService;
     @Override
     public void onMessage(Message message) {
-        // 消息体
-        String bodyJsonStr = new String(message.getBody());
+        // 消息体（显式按 UTF-8 解码，避免 Windows JDK 17 默认 GBK 导致中文正文乱码）
+        String bodyJsonStr = new String(message.getBody(), StandardCharsets.UTF_8);
 
         log.info("## SaveNoteContentConsumer 消费了事务消息 {}", bodyJsonStr);
 

@@ -56,7 +56,8 @@ public class PublishNote2DBLocalTransactionListener implements RocketMQLocalTran
         Long creatorId = publishNoteDTO.getCreatorId();
 
         // 删除个人主页 - 已发布笔记列表缓存
-        // TODO: 应采取灵活的策略，如果是大V, 应该直接更新缓存，而不是直接删除；普通用户则可直接删除
+        // 缓存一致性策略说明：当前统一采用“删缓存 + 延迟双删”避免原地改写缓存带来的并发覆盖复杂度；
+        // 若后续大 V 发文引发高频回源抖动，可按粉丝量级阈值演进为原地增量更新首页列表缓存。
         String publishedNoteListRedisKey = RedisKeyConstants.buildPublishedNoteListKey(creatorId);
         redisTemplate.delete(publishedNoteListRedisKey);
 

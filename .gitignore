@@ -18,8 +18,10 @@ hs_err_pid*
 # ---------- 本地环境配置（含数据库/中间件密码，不随仓库） ----------
 **/src/main/resources/config/application-dev.yml
 **/src/main/resources/config/application-local.yml
+**/src/main/resources/config/bootstrap-dev.yml
 **/src/main/resources/application-dev.yml
 **/src/main/resources/application-local.yml
+**/src/main/resources/bootstrap-dev.yml
 **/src/main/resources/leaf-dev.properties
 
 # ---------- 压测启动参数（本机绝对路径，不随仓库） ----------

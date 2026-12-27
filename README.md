@@ -57,9 +57,9 @@ flowchart LR
 - **读少写快**：点赞先经 Redis Bloom 过滤器快速判重，再校验/更新 ZSet，未命中才回源 MySQL；写 Redis 后发按 `userId` 分区的 RocketMQ 顺序消息立即返回。
 - **消费端一致性与吞吐调优**：同批次按 `createTime` 保留同 `(userId, noteId)` 最新态（替代原奇偶抵消逻辑）；批量 `INSERT ... ON DUPLICATE KEY UPDATE` 前按 `(user_id, note_id)` 升序排序彻底消除死锁；支持 `per-message` 令牌桶流控与 Nacos 动态监听热更新阈值（按当前 profile 自动拼装 DataId）。
 
-### 3. 计数聚合与 T+1 分片对账
-- **写聚合**：点赞、收藏、评论、粉丝数变更经快手 `BufferTrigger` 按「最多 1000 条或 1 秒」攒批聚合后写 Redis 并批量落库。
-- **最终一致兜底**：`noteflow-data-align` 通过 XXL-JOB 分片任务按日重算当日有变更的笔记/用户计数，兜底异步消费与内存缓冲可能产生的偏差。
+### 3. 计数聚合、优雅停机刷盘与 T+1 分片对账
+- **写聚合与优雅停机刷盘**：点赞、收藏、评论、粉丝数及评论热度/首条回复更新共 8 个异步消费链路均经快手 `BufferTrigger` 按「最多 1000 条或 1 秒」攒批聚合后写 Redis 并批量落库，且全部补充 `@PreDestroy` 优雅停机钩子调用 `bufferTrigger.manuallyDoTrigger()` 刷出内存中残留批次。
+- **最终一致兜底**：`noteflow-data-align` 通过 XXL-JOB 分片任务按日重算当日有变更的笔记/用户计数，形成「优雅停机刷盘 + T+1 分片对账」双保险。
 
 ### 4. 消息补偿高可用、网关分级限流与增量搜索
 - **评论可靠投递**：异步发 MQ 失败先走 Spring Retry，仍失败写入 `t_mq_send_fail`；`MqRetryJob` 通过 **Redis 分布式锁**防止多实例重复扫表，单条记录重试达上限（默认 5 次）转死信状态并告警，配合消费端 `INSERT IGNORE` 实现幂等落库。
@@ -78,7 +78,7 @@ flowchart LR
 | `noteflow_mq_consume_messages_total` / `noteflow_mq_consume_duration` | `note` / `comment` / `count` | 点赞落库、评论入库、点赞计数聚合 MQ 消费速率与耗时 |
 | `noteflow_mq_retry_result_total` / `noteflow_mq_retry_{pending,dead_letter}_gauge` | `noteflow-comment` | 评论失败表补偿重试结果与待重试/死信积压量 |
 
-- **超时、降级与领域分层**：核心调用方统一配置 OpenFeign 连接/读超时（`2s/3s`）并打通 `CountFeignApiFallback` 弱依赖降级（强依赖保持快速失败）；`NoteServiceImpl` 与 `CommentServiceImpl` 按命令/查询/互动（点赞）拆分为薄门面 + 高内聚领域服务，`UserCacheManager` / `CommentCacheManager` / `NoteDetailCacheManager` 独立组件化；`leaf.properties` 与业务配置全面环境变量/本地覆写脱敏。
+- **超时、降级与领域分层**：核心调用方统一配置 OpenFeign 连接/读超时（`2s/3s`）并打通 `CountFeignApiFallback` 弱依赖降级（强依赖保持快速失败）；`NoteServiceImpl` 与 `CommentServiceImpl` 按命令/查询/互动（点赞）拆分为薄门面 + 高内聚领域服务（其中评论查询进一步细拆为 `CommentOneLevelQueryService`、`CommentChildQueryService` 与 `CommentCacheSyncService`），`UserCacheManager` / `CommentCacheManager` / `NoteDetailCacheManager` 独立组件化；`bootstrap.yml` 默认指向 `127.0.0.1`、`leaf.properties` 与业务配置全面支持环境变量与本地 `*-dev` 覆写脱敏。
 
 ---
 
@@ -121,7 +121,7 @@ flowchart LR
 ### 1. 初始化数据库与中间件
 - 中间件：MySQL 8（业务库 `noteflow` + Leaf 号段库 `leaf`）、Redis（需 RedisBloom 模块）、RocketMQ、Nacos（命名空间 `noteflow`）、Cassandra、Elasticsearch（搜索按需）、XXL-JOB（对账按需）。
 - 导入表结构：全新环境执行 [`sql/schema.sql`](sql/schema.sql)（18 张核心业务表）与 [`sql/leaf_schema.sql`](sql/leaf_schema.sql)（`leaf.leaf_alloc` 分布式号段表）；存量库升级执行 [`sql/migrations/`](sql/migrations/)。
-- 环境配置：各服务敏感配置放在未入库的 `application-dev.yml`，公共配置支持环境变量覆盖：`NACOS_SERVER_ADDR`、`SENTINEL_DASHBOARD`、`REDIS_HOST`、`REDIS_PORT`、`REDIS_PASSWORD`。
+- 环境配置：各服务敏感配置放在未入库的 `application-dev.yml`（及按需创建的 `bootstrap-dev.yml`），公共配置默认指向 `127.0.0.1`，支持环境变量覆盖：`NACOS_SERVER_ADDR`、`SENTINEL_DASHBOARD`、`REDIS_HOST`、`REDIS_PORT`、`REDIS_PASSWORD`。
 
 ### 2. 编译与核心单元测试（零外部中间件依赖）
 
@@ -129,9 +129,9 @@ flowchart LR
 # 全仓编译
 mvn clean install -DskipTests
 
-# 运行全部 23 个核心单元测试（全链路 TraceId、网关限流、Leaf 配置脱敏、缓存与指标埋点、Feign 降级、BufferTrigger 聚合、XXL-JOB 分片对账、评论/点赞异步落库与补偿熔断）
-mvn test -pl noteflow-framework/noteflow-spring-boot-starter-biz-context,noteflow-gateway,noteflow-distributed-id-generator/noteflow-distributed-id-generator-biz,noteflow-user/noteflow-user-biz,noteflow-user-relation/noteflow-user-relation-biz,noteflow-count/noteflow-count-biz,noteflow-note/noteflow-note-biz,noteflow-data-align,noteflow-comment/noteflow-comment-biz -am \
-  -Dtest="TraceIdContextTest,TraceIdGlobalFilterTest,RateLimiterConfigTest,PropertyFactoryTest,UserCacheManagerTest,UserServiceImplTest,RelationServiceImplTest,UserCountServiceImplTest,CountFeignApiFallbackTest,CountNoteLikeConsumerTest,CountFansConsumerTest,NoteDetailCacheManagerTest,NoteObservabilityMetricsTest,LikeUnlikeNoteConsumerTest,NoteServiceImplTest,NoteLikeCountShardingXxlJobTest,FansCountShardingXxlJobTest,MqRetryJobTest,HeatCalculatorTest,CommentCacheManagerTest,CommentServiceImplTest,Comment2DBConsumerTest,DeleteCommentConsumerTest" \
+# 运行全部 33 个核心单元测试（88 用例：全链路 TraceId、网关限流、认证与验证码、Cassandra KV 与 UTF-8 消费、Leaf 配置脱敏、缓存与指标埋点、Feign 降级、BufferTrigger 聚合与优雅停机刷盘、Canal/ES 增量搜索、XXL-JOB 分片对账、一/二级评论查询与失败表补偿熔断）
+mvn test -pl noteflow-framework/noteflow-spring-boot-starter-biz-context,noteflow-gateway,noteflow-auth,noteflow-kv/noteflow-kv-biz,noteflow-distributed-id-generator/noteflow-distributed-id-generator-biz,noteflow-user/noteflow-user-biz,noteflow-user-relation/noteflow-user-relation-biz,noteflow-count/noteflow-count-biz,noteflow-note/noteflow-note-biz,noteflow-data-align,noteflow-search/noteflow-search-biz,noteflow-comment/noteflow-comment-biz -am \
+  -Dtest="TraceIdContextTest,TraceIdGlobalFilterTest,RateLimiterConfigTest,AuthServiceImplTest,VerificationCodeServiceImplTest,NoteContentServiceImplTest,CommentContentServiceImplTest,SaveNoteContentConsumerTest,PropertyFactoryTest,UserCacheManagerTest,UserServiceImplTest,RelationServiceImplTest,UserCountServiceImplTest,CountFeignApiFallbackTest,CountNoteLikeConsumerTest,CountFansConsumerTest,CountBufferTriggerShutdownTest,NoteDetailCacheManagerTest,NoteObservabilityMetricsTest,LikeUnlikeNoteConsumerTest,NoteServiceImplTest,NoteLikeCountShardingXxlJobTest,FansCountShardingXxlJobTest,CanalScheduleTest,SearchNoteServiceImplTest,MqRetryJobTest,HeatCalculatorTest,CommentCacheManagerTest,CommentServiceImplTest,CommentChildQueryServiceTest,Comment2DBConsumerTest,DeleteCommentConsumerTest,CommentBufferTriggerShutdownTest" \
   -Dsurefire.failIfNoSpecifiedTests=false -DfailIfNoTests=false
 ```
 

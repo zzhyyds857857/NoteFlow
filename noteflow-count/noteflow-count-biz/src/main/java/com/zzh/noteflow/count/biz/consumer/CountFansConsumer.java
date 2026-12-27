@@ -7,6 +7,7 @@ import com.zzh.noteflow.count.biz.constant.MQConstants;
 import com.zzh.noteflow.count.biz.constant.RedisKeyConstants;
 import com.zzh.noteflow.count.biz.enums.FollowUnfollowTypeEnum;
 import com.zzh.noteflow.count.biz.model.dto.CountFollowUnfollowMqDTO;
+import jakarta.annotation.PreDestroy;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.rocketmq.client.producer.SendCallback;
@@ -49,6 +50,16 @@ public class CountFansConsumer implements RocketMQListener<String> {
     public void onMessage(String body) {//收到一条消息时 自动调用onMessage
         //将接收到的单条 MQ 消息放入缓冲队列，等待批量处理
         bufferTrigger.enqueue(body);
+    }
+
+    @PreDestroy
+    public void destroy() {
+        try {
+            log.info("==> 【用户粉丝数】优雅停机，手动刷出 BufferTrigger 残留缓冲数据...");
+            bufferTrigger.manuallyDoTrigger();
+        } catch (Exception e) {
+            log.error("==> 【用户粉丝数】优雅停机刷盘异常: ", e);
+        }
     }
 
     void consumeMessage(List<String> bodys) {//批量消息体列表
