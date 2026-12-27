@@ -79,6 +79,7 @@ flowchart LR
 | `noteflow_mq_retry_result_total` / `noteflow_mq_retry_{pending,dead_letter}_gauge` | `noteflow-comment` | 评论失败表补偿重试结果与待重试/死信积压量 |
 
 - **超时、降级与领域分层**：核心调用方统一配置 OpenFeign 连接/读超时（`2s/3s`）并打通 `CountFeignApiFallback` 弱依赖降级（强依赖保持快速失败）；`NoteServiceImpl` 与 `CommentServiceImpl` 按命令/查询/互动（点赞）拆分为薄门面 + 高内聚领域服务（其中评论查询进一步细拆为 `CommentOneLevelQueryService`、`CommentChildQueryService` 与 `CommentCacheSyncService`），`UserCacheManager` / `CommentCacheManager` / `NoteDetailCacheManager` 独立组件化；`bootstrap.yml` 默认指向 `127.0.0.1`、`leaf.properties` 与业务配置全面支持环境变量与本地 `*-dev` 覆写脱敏。
+- **Phase 2 联机实证验收闭环**：已完成全链路真机联调留证——① [`scripts/e2e/smoke_test.py`](scripts/e2e/smoke_test.py) 5 大回归场景全部通过；② 4 大业务服务 `/actuator/prometheus` 实测采集到真实非零 `noteflow_*` 与 `cache_*` 指标；③ 同一 `X-Trace-Id` 在 Gateway → Note 异步线程池 → User 下游 Feign → RocketMQ 消费端四端日志完整串联；④ 临时停掉 `noteflow-count` 验证 `CountFeignApiFallback` 触发、用户主页与笔记列表计数降级为 `0` 且主流程 HTTP 200 不报错；⑤ 前端 `noteflow-web` 作者主页私密笔记角标与详情设为“仅自己可见”无刷新实时同步验收通过。
 
 ---
 
