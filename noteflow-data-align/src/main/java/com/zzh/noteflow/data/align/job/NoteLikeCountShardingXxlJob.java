@@ -49,6 +49,12 @@ public class NoteLikeCountShardingXxlJob {
         XxlJobHelper.log("=================> 开始定时分片广播任务：对当日发生变更的笔记点赞数进行对齐");
         XxlJobHelper.log("分片参数：当前分片序号 = {}, 总分片数 = {}", shardIndex, shardTotal);
 
+        int processedTotal = alignByShard(shardIndex, shardTotal);
+
+        XxlJobHelper.log("=================> 结束定时分片广播任务：对当日发生变更的笔记点赞数进行对齐，共对齐记录数：{}", processedTotal);
+    }
+
+    int alignByShard(int shardIndex, int shardTotal) {
         log.info("分片参数：当前分片序号 = {}, 总分片数 = {}", shardIndex, shardTotal);
 
         // 表后缀
@@ -99,7 +105,6 @@ public class NoteLikeCountShardingXxlJob {
             // 当前已处理的记录数
             processedTotal += noteIds.size();
         }
-
-        XxlJobHelper.log("=================> 结束定时分片广播任务：对当日发生变更的笔记点赞数进行对齐，共对齐记录数：{}", processedTotal);
+        return processedTotal;
     }
 }

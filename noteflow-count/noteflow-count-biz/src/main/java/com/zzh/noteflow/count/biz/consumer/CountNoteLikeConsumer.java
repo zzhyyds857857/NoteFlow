@@ -2,19 +2,25 @@ package com.zzh.noteflow.count.biz.consumer;
 
 import com.github.phantomthief.collection.BufferTrigger;
 import com.google.common.collect.Lists;
+import com.zzh.framework.biz.context.context.TraceIdContextHolder;
+import com.zzh.framework.common.constant.GlobalConstants;
 import com.zzh.framework.common.util.JsonUtils;
 import com.zzh.noteflow.count.biz.constant.MQConstants;
 import com.zzh.noteflow.count.biz.constant.RedisKeyConstants;
 import com.zzh.noteflow.count.biz.enums.LikeUnlikeNoteTypeEnum;
 import com.zzh.noteflow.count.biz.model.dto.AggregationCountLikeUnlikeNoteMqDTO;
 import com.zzh.noteflow.count.biz.model.dto.CountLikeUnlikeNoteMqDTO;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.rocketmq.client.producer.SendCallback;
 import org.apache.rocketmq.client.producer.SendResult;
 import org.apache.rocketmq.spring.annotation.RocketMQMessageListener;
 import org.apache.rocketmq.spring.core.RocketMQListener;
 import org.apache.rocketmq.spring.core.RocketMQTemplate;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.support.MessageBuilder;
@@ -36,6 +42,8 @@ public class CountNoteLikeConsumer implements RocketMQListener<String> {
     private RedisTemplate<String, Object> redisTemplate;
     @Resource
     private RocketMQTemplate rocketMQTemplate;
+    @Autowired(required = false)
+    private MeterRegistry meterRegistry;
 
     private BufferTrigger<String> bufferTrigger = BufferTrigger.<String>batchBlocking()// 创建批量阻塞模式的构建器
             .bufferSize(50000) // 缓存队列的最大容量
@@ -50,8 +58,10 @@ public class CountNoteLikeConsumer implements RocketMQListener<String> {
         bufferTrigger.enqueue(body);
     }
 
-    private void consumeMessage(List<String> bodys) {
-        log.info("==> 【笔记点赞数】聚合消息, size: {}", bodys.size());
+    void consumeMessage(List<String> bodys) {
+        TraceIdContextHolder.runWithTraceId(null, () -> {
+            Timer.Sample sample = meterRegistry != null ? Timer.start(meterRegistry) : null;
+            log.info("==> 【笔记点赞数】聚合消息, size: {}", bodys.size());
         log.info("==> 【笔记点赞数】聚合消息, {}", JsonUtils.toJsonString(bodys));
 
         // List<String> 转 List<CountLikeUnlikeNoteMqDTO>
@@ -129,9 +139,13 @@ public class CountNoteLikeConsumer implements RocketMQListener<String> {
             }
         });
 
-        // 发送 MQ, 笔记点赞数据落库
-        Message<String> message = MessageBuilder.withPayload(JsonUtils.toJsonString(countList))
-                .build();
+        // 发送 MQ, 笔记点赞数据落库（透传当前批次 TraceId）
+        MessageBuilder<String> msgBuilder = MessageBuilder.withPayload(JsonUtils.toJsonString(countList));
+        String traceId = TraceIdContextHolder.getTraceId();
+        if (StringUtils.isNotBlank(traceId)) {
+            msgBuilder.setHeader(GlobalConstants.TRACE_ID_HEADER, traceId);
+        }
+        Message<String> message = msgBuilder.build();
 
         // 异步发送 MQ 消息
         rocketMQTemplate.asyncSend(MQConstants.TOPIC_COUNT_NOTE_LIKE_2_DB, message, new SendCallback() {
@@ -145,6 +159,17 @@ public class CountNoteLikeConsumer implements RocketMQListener<String> {
             public void onException(Throwable throwable) {
                 log.error("==> 【计数服务：笔记点赞数入库】MQ 发送异常: ", throwable);
             }
+        });
+        if (meterRegistry != null) {
+            meterRegistry.counter("noteflow_mq_consume_messages_total",
+                    "topic", MQConstants.TOPIC_LIKE_OR_UNLIKE,
+                    "result", "success").increment(bodys.size());
+            if (sample != null) {
+                sample.stop(meterRegistry.timer("noteflow_mq_consume_duration",
+                        "topic", MQConstants.TOPIC_LIKE_OR_UNLIKE,
+                        "result", "success"));
+            }
+        }
         });
     }
 }

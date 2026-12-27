@@ -51,7 +51,7 @@ public class CountFansConsumer implements RocketMQListener<String> {
         bufferTrigger.enqueue(body);
     }
 
-    private void consumeMessage(List<String> bodys) {//批量消息体列表
+    void consumeMessage(List<String> bodys) {//批量消息体列表
         log.info("==> 聚合消息, size: {}", bodys.size());
         log.info("==> 聚合消息, {}", JsonUtils.toJsonString(bodys));
 

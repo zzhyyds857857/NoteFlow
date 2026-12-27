@@ -2,9 +2,13 @@ package com.zzh.noteflow.comment.biz.cache;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.binder.cache.CaffeineCacheMetrics;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -22,7 +26,15 @@ public class CommentCacheManager {
             .initialCapacity(10000) // 设置初始容量为 10000 个条目
             .maximumSize(10000) // 设置缓存的最大容量为 10000 个条目
             .expireAfterWrite(1, TimeUnit.HOURS) // 设置缓存条目在写入后 1 小时过期
+            .recordStats()
             .build();
+
+    @Autowired(required = false)
+    public void bindMeterRegistry(MeterRegistry meterRegistry) {
+        if (Objects.nonNull(meterRegistry)) {
+            CaffeineCacheMetrics.monitor(meterRegistry, localCache, "noteflow_comment_detail_local");
+        }
+    }
 
     public String getIfPresent(Long commentId) {
         return commentId == null ? null : localCache.getIfPresent(commentId);

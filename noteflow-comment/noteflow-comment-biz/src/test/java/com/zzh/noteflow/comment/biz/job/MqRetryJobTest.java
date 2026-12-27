@@ -3,6 +3,7 @@ package com.zzh.noteflow.comment.biz.job;
 import com.zzh.noteflow.comment.biz.constant.RedisKeyConstants;
 import com.zzh.noteflow.comment.biz.domain.dataobject.MqSendFailDO;
 import com.zzh.noteflow.comment.biz.domain.mapper.MqSendFailDOMapper;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.apache.rocketmq.spring.core.RocketMQTemplate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -50,8 +51,12 @@ class MqRetryJobTest {
     @InjectMocks
     private MqRetryJob mqRetryJob;
 
+    private SimpleMeterRegistry meterRegistry;
+
     @BeforeEach
     void setUp() {
+        meterRegistry = new SimpleMeterRegistry();
+        mqRetryJob.bindMeterRegistry(meterRegistry);
         ReflectionTestUtils.setField(mqRetryJob, "maxRetryAttempts", 5);
         when(redisTemplate.opsForValue()).thenReturn(valueOperations);
     }
@@ -132,5 +137,8 @@ class MqRetryJobTest {
         assertEquals(5, captor.getValue().getRetryCount());
         assertEquals(MqSendFailDO.STATUS_DEAD_LETTER, captor.getValue().getStatus());
         verify(mqSendFailDOMapper, never()).deleteById(anyLong());
+        assertEquals(1.0, meterRegistry.counter("noteflow_mq_retry_result_total", "result", "dead_letter").count());
+        assertEquals(1.0, meterRegistry.find("noteflow_mq_retry_dead_letter_gauge").gauge().value());
+        assertEquals(1.0, meterRegistry.find("noteflow_mq_retry_pending_gauge").gauge().value());
     }
 }

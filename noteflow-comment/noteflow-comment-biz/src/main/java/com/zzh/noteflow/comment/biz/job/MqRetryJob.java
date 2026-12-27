@@ -1,12 +1,16 @@
 package com.zzh.noteflow.comment.biz.job;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.zzh.framework.biz.context.context.TraceIdContextHolder;
 import com.zzh.noteflow.comment.biz.constant.RedisKeyConstants;
 import com.zzh.noteflow.comment.biz.domain.dataobject.MqSendFailDO;
 import com.zzh.noteflow.comment.biz.domain.mapper.MqSendFailDOMapper;
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.rocketmq.spring.core.RocketMQTemplate;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.redis.core.RedisTemplate;
@@ -19,8 +23,10 @@ import org.springframework.stereotype.Component;
 import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * MQ 发送失败重试定时任务
@@ -66,11 +72,39 @@ public class MqRetryJob {
     @Value("${noteflow.comment.mq-retry.max-attempts:5}")
     private int maxRetryAttempts = 5;
 
+    /** 最近一轮扫表观测到的待重试与死信数量（供 Prometheus 无压抓取，避免抓取直连 DB） */
+    private final AtomicLong lastPendingCount = new AtomicLong(0);
+    private final AtomicLong deadLetterAccumulatedCount = new AtomicLong(0);
+    private MeterRegistry meterRegistry;
+
+    @Autowired(required = false)
+    public void bindMeterRegistry(MeterRegistry meterRegistry) {
+        this.meterRegistry = meterRegistry;
+        if (Objects.nonNull(meterRegistry)) {
+            Gauge.builder("noteflow_mq_retry_pending_gauge", lastPendingCount, AtomicLong::get)
+                    .description("Pending MQ send fail records observed in last scan")
+                    .register(meterRegistry);
+            Gauge.builder("noteflow_mq_retry_dead_letter_gauge", deadLetterAccumulatedCount, AtomicLong::get)
+                    .description("Dead-letter MQ records accumulated since startup")
+                    .register(meterRegistry);
+        }
+    }
+
+    private void recordRetryResult(String result) {
+        if (Objects.nonNull(meterRegistry)) {
+            meterRegistry.counter("noteflow_mq_retry_result_total", "result", result).increment();
+        }
+    }
+
     /**
      * 每 60 秒扫描一次失败记录表，重试发送
      */
     @Scheduled(fixedDelay = 60000)
     public void retrySendMq() {
+        TraceIdContextHolder.runWithTraceId(null, this::doRetrySendMq);
+    }
+
+    private void doRetrySendMq() {
         String lockToken = UUID.randomUUID().toString();
         Boolean locked = redisTemplate.opsForValue()
                 .setIfAbsent(RedisKeyConstants.MQ_RETRY_JOB_LOCK_KEY, lockToken, LOCK_EXPIRE_SECONDS, TimeUnit.SECONDS);
@@ -91,10 +125,12 @@ public class MqRetryJob {
             );
 
             if (failList == null || failList.isEmpty()) {
+                lastPendingCount.set(0);
                 log.info("==> 无待重试的 MQ 发送失败记录");
                 return;
             }
 
+            lastPendingCount.set(failList.size());
             log.info("==> 本次扫描到 {} 条待重试记录", failList.size());
 
             for (MqSendFailDO record : failList) {
@@ -104,6 +140,7 @@ public class MqRetryJob {
                             MessageBuilder.withPayload(record.getBodyJson()).build());
                     // 发送成功，物理删除该记录
                     mqSendFailDOMapper.deleteById(record.getId());
+                    recordRetryResult("success");
                     log.info("==> MQ 重试发送成功并删除记录, id: {}, Topic: {}", record.getId(), record.getTopic());
                 } catch (Exception e) {
                     int nextRetryCount = (record.getRetryCount() == null ? 0 : record.getRetryCount()) + 1;
@@ -112,9 +149,12 @@ public class MqRetryJob {
 
                     if (nextRetryCount >= maxRetryAttempts) {
                         record.setStatus(MqSendFailDO.STATUS_DEAD_LETTER);
+                        deadLetterAccumulatedCount.incrementAndGet();
+                        recordRetryResult("dead_letter");
                         log.error("==> 【告警】MQ 重试已达最大次数({})，标记为死信待人工介入, id: {}, Topic: {}",
                                 maxRetryAttempts, record.getId(), record.getTopic(), e);
                     } else {
+                        recordRetryResult("retry");
                         log.error("==> MQ 重试发送失败(第 {}/{} 次), id: {}, Topic: {}, 等待下次重试",
                                 nextRetryCount, maxRetryAttempts, record.getId(), record.getTopic(), e);
                     }

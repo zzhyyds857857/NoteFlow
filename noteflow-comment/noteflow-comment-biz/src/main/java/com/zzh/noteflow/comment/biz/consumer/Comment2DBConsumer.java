@@ -4,6 +4,8 @@ import cn.hutool.core.collection.CollUtil;
 import com.google.common.util.concurrent.RateLimiter;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
+import com.zzh.framework.biz.context.context.TraceIdContextHolder;
+import com.zzh.framework.common.constant.GlobalConstants;
 import com.zzh.framework.common.util.JsonUtils;
 import com.zzh.noteflow.comment.biz.constant.MQConstants;
 import com.zzh.noteflow.comment.biz.constant.RedisKeyConstants;
@@ -14,6 +16,8 @@ import com.zzh.noteflow.comment.biz.model.bo.CommentBO;
 import com.zzh.noteflow.comment.biz.model.dto.CountPublishCommentMqDTO;
 import com.zzh.noteflow.comment.biz.model.dto.PublishCommentMqDTO;
 import com.zzh.noteflow.comment.biz.rpc.KeyValueRpcService;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import jakarta.annotation.PreDestroy;
 
 import jakarta.annotation.Resource;
@@ -26,8 +30,10 @@ import org.apache.rocketmq.client.exception.MQClientException;
 import org.apache.rocketmq.client.producer.SendCallback;
 import org.apache.rocketmq.client.producer.SendResult;
 import org.apache.rocketmq.common.consumer.ConsumeFromWhere;
+import org.apache.rocketmq.common.message.MessageExt;
 import org.apache.rocketmq.common.protocol.heartbeat.MessageModel;
 import org.apache.rocketmq.spring.core.RocketMQTemplate;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.io.ClassPathResource;
@@ -63,6 +69,9 @@ public class Comment2DBConsumer {
     @Value("${rocketmq.name-server}")
     private String namesrvAddr;
 
+    @Autowired(required = false)
+    private MeterRegistry meterRegistry;
+
     private DefaultMQPushConsumer consumer;
 
     // 每秒创建 1000 个令牌
@@ -93,7 +102,20 @@ public class Comment2DBConsumer {
 
         // 注册消息监听器（消息到达后自动执行）
         consumer.registerMessageListener((MessageListenerConcurrently) (//多线程并发消费消息
-                msgs, context) -> {//一批消息 上下文信息
+                msgs, context) -> consumeMessages(msgs));
+
+        // 启动消费者
+        consumer.start();
+        return consumer;
+    }
+
+    /**
+     * 批量消费发布评论消息（抽取为 package-private 便于零依赖单测与指标/TraceId 统一观测）
+     */
+    ConsumeConcurrentlyStatus consumeMessages(List<MessageExt> msgs) {
+        String traceId = extractTraceId(msgs);
+        return TraceIdContextHolder.callWithTraceId(traceId, () -> {
+            Timer.Sample sample = meterRegistry != null ? Timer.start(meterRegistry) : null;
             log.info("==> 本批次消息大小: {}", msgs.size());
             try {
                 // 令牌桶流控
@@ -240,18 +262,43 @@ public class Comment2DBConsumer {
                 }
 
 
+                recordConsumeMetrics(msgs.size(), "success", sample);
                 // 手动 ACK，告诉 RocketMQ 这批次消息消费成功
                 return ConsumeConcurrentlyStatus.CONSUME_SUCCESS;
             } catch (Exception e) {
+                recordConsumeMetrics(msgs.size(), "fail", sample);
                 log.error("", e);
                 // 手动 ACK，告诉 RocketMQ 这批次消息处理失败，稍后再进行重试
                 return ConsumeConcurrentlyStatus.RECONSUME_LATER;
             }
         });
+    }
 
-        // 启动消费者
-        consumer.start();
-        return consumer;
+    private String extractTraceId(List<MessageExt> msgs) {
+        if (CollUtil.isEmpty(msgs)) {
+            return null;
+        }
+        for (MessageExt msg : msgs) {
+            String tid = msg.getUserProperty(GlobalConstants.TRACE_ID_HEADER);
+            if (StringUtils.isNotBlank(tid)) {
+                return tid;
+            }
+        }
+        return null;
+    }
+
+    private void recordConsumeMetrics(int messageCount, String result, Timer.Sample sample) {
+        if (meterRegistry == null) {
+            return;
+        }
+        meterRegistry.counter("noteflow_mq_consume_messages_total",
+                "topic", MQConstants.TOPIC_PUBLISH_COMMENT,
+                "result", result).increment(messageCount);
+        if (sample != null) {
+            sample.stop(meterRegistry.timer("noteflow_mq_consume_duration",
+                    "topic", MQConstants.TOPIC_PUBLISH_COMMENT,
+                    "result", result));
+        }
     }
 
     /**

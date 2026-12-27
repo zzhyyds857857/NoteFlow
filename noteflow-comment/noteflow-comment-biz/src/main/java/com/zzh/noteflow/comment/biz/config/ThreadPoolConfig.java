@@ -1,5 +1,6 @@
 package com.zzh.noteflow.comment.biz.config;
 
+import com.zzh.framework.biz.context.context.MdcTaskDecorator;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
@@ -27,6 +28,8 @@ public class ThreadPoolConfig {
         executor.setKeepAliveSeconds(30);
         // 线程名前缀
         executor.setThreadNamePrefix("NoteExecutor-");
+        // 透传 MDC / TraceId / 登录用户上下文到异步线程
+        executor.setTaskDecorator(new MdcTaskDecorator());
 
         // 拒绝策略：由调用线程处理（一般为主线程）
         executor.setRejectedExecutionHandler(new ThreadPoolExecutor.CallerRunsPolicy());

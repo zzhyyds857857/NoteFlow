@@ -1,6 +1,7 @@
 package com.zzh.framework.biz.context.filter;
 
 import com.zzh.framework.biz.context.context.LoginUserContextHolder;
+import com.zzh.framework.biz.context.context.TraceIdContextHolder;
 import com.zzh.framework.common.constant.GlobalConstants;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -8,20 +9,18 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
-import org.springframework.core.annotation.Order;
-import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 
 /**
- * 从请求头读取 userId 并设置到 ThreadLocal 上下文
+ * 从请求头读取 userId 与 X-Trace-Id 并设置到 ThreadLocal / MDC 上下文
  *
  * 工作流程：
- * 1. 网关鉴权后，将 userId 添加到请求头
- * 2. 微服务通过此过滤器读取请求头中的 userId
- * 3. 设置到 ThreadLocal，供业务逻辑使用
- * 4. 请求结束时清理 ThreadLocal，防止内存泄漏
+ * 1. 网关鉴权后，将 userId、X-Trace-Id 添加到请求头
+ * 2. 微服务通过此过滤器读取请求头中的 userId 与 X-Trace-Id（缺失则生成新 TraceId）
+ * 3. 设置到 ThreadLocal 与 MDC，供业务逻辑和日志透传使用
+ * 4. 请求结束时清理 ThreadLocal 与 MDC，防止内存泄漏与线程复用串号
  *
  * @author zzh
  * @date 2026/05/10
@@ -31,6 +30,13 @@ public class HeaderUserId2ContextFilter extends OncePerRequestFilter {//保证�
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
                                     FilterChain chain) throws ServletException, IOException {
+        String traceId = request.getHeader(GlobalConstants.TRACE_ID_HEADER);
+        if (StringUtils.isBlank(traceId)) {
+            traceId = TraceIdContextHolder.generateTraceId();
+        }
+        TraceIdContextHolder.setTraceId(traceId);
+        response.setHeader(GlobalConstants.TRACE_ID_HEADER, traceId);
+
         String userId = request.getHeader(GlobalConstants.USER_ID);
 
         if (StringUtils.isNotBlank(userId)) {
@@ -45,7 +51,8 @@ public class HeaderUserId2ContextFilter extends OncePerRequestFilter {//保证�
             chain.doFilter(request, response);
         } finally {
             LoginUserContextHolder.remove();
-            log.debug("已清理 ThreadLocal 中的 userId");
+            TraceIdContextHolder.clear();
+            log.debug("已清理 ThreadLocal 中的 userId 与 traceId");
         }
     }
 }

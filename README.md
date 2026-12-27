@@ -66,6 +66,20 @@ flowchart LR
 - **网关分级限流**：`noteflow-gateway` 基于 Spring Cloud Gateway 原生 Redis + Lua `RequestRateLimiter`（已登录按 `userId`、未登录按客户端 IP），按业务特征分级限流（`auth` 5/s、`note`/`search` 50/s、其余 20/s），并由 `RateLimitResponseFilter` 统一包装 429 JSON 响应。
 - **搜索同步**：`noteflow-search` 的 `CanalSchedule` 消费 MySQL binlog 实时同步 Elasticsearch 笔记/用户索引。
 
+### 5. 全链路可观测性、韧性治理与领域分层
+- **全链路 TraceId 透传**：`noteflow-gateway`（`TraceIdGlobalFilter`）生成/复用 `X-Trace-Id` 并回写响应头 → Servlet 过滤器写入 `MDC` 与 `TransmittableThreadLocal` → `FeignRequestInterceptor` 透传下游 → `MdcTaskDecorator` 透传至 `CompletableFuture` 与自定义异步线程池 → RocketMQ 生产/消费端经消息头透传，全仓 `logback-spring.xml` 统一输出 `[%X{traceId:-}]`。
+- **Actuator + Prometheus 核心业务指标**（覆盖 `gateway` / `note` / `user` / `comment` / `count` 五大核心服务，暴露 `/actuator/health`、`/actuator/info`、`/actuator/prometheus`）：
+
+| 指标名称 | 所属服务 | 观测维度 |
+|---|---|---|
+| `noteflow_note_detail_cache_requests_total{layer}` | `noteflow-note` | 笔记详情分层命中（`l1` / `l2` / `db` / `null_hit`） |
+| `cache_*`（`noteflow_note_detail_local` / `noteflow_user_*_local` / `noteflow_comment_detail_local`） | `note` / `user` / `comment` | Caffeine 本地缓存命中、未命中、淘汰率 |
+| `noteflow_threadpool_{active,pool_size,queue_size,queue_remaining}{pool}` | `noteflow-note` | `noteDetailExecutor` 与 `taskExecutor` 活跃度与队列积压 |
+| `noteflow_mq_consume_messages_total` / `noteflow_mq_consume_duration` | `note` / `comment` / `count` | 点赞落库、评论入库、点赞计数聚合 MQ 消费速率与耗时 |
+| `noteflow_mq_retry_result_total` / `noteflow_mq_retry_{pending,dead_letter}_gauge` | `noteflow-comment` | 评论失败表补偿重试结果与待重试/死信积压量 |
+
+- **超时、降级与领域分层**：核心调用方统一配置 OpenFeign 连接/读超时（`2s/3s`）并打通 `CountFeignApiFallback` 弱依赖降级（强依赖保持快速失败）；`NoteServiceImpl` 与 `CommentServiceImpl` 按命令/查询/互动（点赞）拆分为薄门面 + 高内聚领域服务，`UserCacheManager` / `CommentCacheManager` / `NoteDetailCacheManager` 独立组件化；`leaf.properties` 与业务配置全面环境变量/本地覆写脱敏。
+
 ---
 
 ## 压测证据与排查文档
@@ -115,9 +129,9 @@ flowchart LR
 # 全仓编译
 mvn clean install -DskipTests
 
-# 运行全部 10 个核心单元测试（网关限流、用户资料自愈、关注/粉丝列表与批量计数、缓存防穿透/SingleFlight/锁、点赞终态合并与排序、笔记事务发布/更新/私密隔离、评论分页与补偿熔断）
-mvn test -pl noteflow-gateway,noteflow-user/noteflow-user-biz,noteflow-user-relation/noteflow-user-relation-biz,noteflow-count/noteflow-count-biz,noteflow-note/noteflow-note-biz,noteflow-comment/noteflow-comment-biz -am \
-  -Dtest="RateLimiterConfigTest,UserServiceImplTest,RelationServiceImplTest,UserCountServiceImplTest,NoteDetailCacheManagerTest,LikeUnlikeNoteConsumerTest,NoteServiceImplTest,MqRetryJobTest,HeatCalculatorTest,CommentServiceImplTest" \
+# 运行全部 23 个核心单元测试（全链路 TraceId、网关限流、Leaf 配置脱敏、缓存与指标埋点、Feign 降级、BufferTrigger 聚合、XXL-JOB 分片对账、评论/点赞异步落库与补偿熔断）
+mvn test -pl noteflow-framework/noteflow-spring-boot-starter-biz-context,noteflow-gateway,noteflow-distributed-id-generator/noteflow-distributed-id-generator-biz,noteflow-user/noteflow-user-biz,noteflow-user-relation/noteflow-user-relation-biz,noteflow-count/noteflow-count-biz,noteflow-note/noteflow-note-biz,noteflow-data-align,noteflow-comment/noteflow-comment-biz -am \
+  -Dtest="TraceIdContextTest,TraceIdGlobalFilterTest,RateLimiterConfigTest,PropertyFactoryTest,UserCacheManagerTest,UserServiceImplTest,RelationServiceImplTest,UserCountServiceImplTest,CountFeignApiFallbackTest,CountNoteLikeConsumerTest,CountFansConsumerTest,NoteDetailCacheManagerTest,NoteObservabilityMetricsTest,LikeUnlikeNoteConsumerTest,NoteServiceImplTest,NoteLikeCountShardingXxlJobTest,FansCountShardingXxlJobTest,MqRetryJobTest,HeatCalculatorTest,CommentCacheManagerTest,CommentServiceImplTest,Comment2DBConsumerTest,DeleteCommentConsumerTest" \
   -Dsurefire.failIfNoSpecifiedTests=false -DfailIfNoTests=false
 ```
 

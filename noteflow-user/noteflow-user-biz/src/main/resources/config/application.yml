@@ -34,3 +34,16 @@ mybatis-plus:
       # 逻辑未删除值
       logic-not-delete-value: 0
 
+
+# ============ Actuator + Prometheus 指标暴露 ============
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      show-details: always
+  metrics:
+    tags:
+      application: ${spring.application.name:noteflow-user}

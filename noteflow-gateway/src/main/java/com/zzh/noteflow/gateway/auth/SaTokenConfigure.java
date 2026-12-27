@@ -36,6 +36,7 @@ public class SaTokenConfigure {
                             .notMatch("/note/note/detail") // 公开只读：笔记详情（私密笔记由笔记服务按 userId 校验拦截）
                             .notMatch("/comment/comment/list") // 公开只读：一级评论列表
                             .notMatch("/comment/comment/child/list") // 公开只读：二级子评论列表
+                            .notMatch("/actuator/health", "/actuator/info", "/actuator/prometheus") // 放行健康检查与 Prometheus 指标抓取
                             .check(r -> StpUtil.checkLogin()) // 方法校验是否已经登录 拦截未登录请求
                     ;
 

@@ -8,9 +8,12 @@ import com.zzh.framework.common.util.JsonUtils;
 import com.zzh.noteflow.note.biz.constant.RedisKeyConstants;
 import com.zzh.noteflow.note.biz.enums.ResponseCodeEnum;
 import com.zzh.noteflow.note.biz.model.vo.FindNoteDetailRspVO;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.binder.cache.CaffeineCacheMetrics;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.redis.core.RedisTemplate;
@@ -71,12 +74,13 @@ public class NoteDetailCacheManager {
     }
 
     /**
-     * 笔记详情本地缓存
+     * 笔记详情本地缓存（开启统计以暴露 Micrometer / Prometheus 命中率指标）
      */
     private final Cache<Long, String> localCache = Caffeine.newBuilder()
             .initialCapacity(10000) // 设置初始容量为 10000 个条目
             .maximumSize(10000) // 设置缓存的最大容量为 10000 个条目
             .expireAfterWrite(1, TimeUnit.HOURS) // 设置缓存条目在写入后 1 小时过期
+            .recordStats()
             .build();
 
     /**
@@ -92,6 +96,22 @@ public class NoteDetailCacheManager {
 
     @Value("${noteflow.note.cache-mode:level2}")
     private String cacheMode = CACHE_MODE_LEVEL2;
+
+    private MeterRegistry meterRegistry;
+
+    @Autowired(required = false)
+    public void bindMeterRegistry(MeterRegistry meterRegistry) {
+        this.meterRegistry = meterRegistry;
+        if (Objects.nonNull(meterRegistry)) {
+            CaffeineCacheMetrics.monitor(meterRegistry, localCache, "noteflow_note_detail_local");
+        }
+    }
+
+    private void recordCacheLayer(String layer) {
+        if (Objects.nonNull(meterRegistry)) {
+            meterRegistry.counter("noteflow_note_detail_cache_requests_total", "layer", layer).increment();
+        }
+    }
 
     /**
      * 按配置的两级缓存策略查询笔记详情；未命中时通过 SingleFlight + Redis 互斥锁防击穿回源
@@ -119,6 +139,7 @@ public class NoteDetailCacheManager {
             String findNoteDetailRspVOStrLocalCache = localCache.getIfPresent(noteId);
             if (StringUtils.isNotBlank(findNoteDetailRspVOStrLocalCache)) {
                 log.info("==> 命中了本地缓存；{}", findNoteDetailRspVOStrLocalCache);
+                recordCacheLayer("l1");
                 return parseCachedValueOrThrowNotFound(findNoteDetailRspVOStrLocalCache);
             }
         }
@@ -127,6 +148,7 @@ public class NoteDetailCacheManager {
         String noteDetailRedisKey = RedisKeyConstants.buildNoteDetailKey(noteId);
         FindNoteDetailRspVO redisHit = getFromRedisAndBackfillLocal(noteId, noteDetailRedisKey, useLocalCache);
         if (Objects.nonNull(redisHit)) {
+            recordCacheLayer("l2");
             return redisHit;
         }
 
@@ -253,6 +275,7 @@ public class NoteDetailCacheManager {
                                                                String noteDetailRedisKey,
                                                                boolean useLocalCache,
                                                                Supplier<FindNoteDetailRspVO> loader) {
+        recordCacheLayer("db");
         FindNoteDetailRspVO findNoteDetailRspVO = loader.get();
 
         // 若该笔记不存在，写入短 TTL 空值到 Redis 防穿透，并抛出业务异常
@@ -302,6 +325,7 @@ public class NoteDetailCacheManager {
      */
     private FindNoteDetailRspVO parseCachedValueOrThrowNotFound(String cachedJson) {
         if (NULL_CACHE_VALUE.equalsIgnoreCase(cachedJson.trim())) {
+            recordCacheLayer("null_hit");
             throw new BizException(ResponseCodeEnum.NOTE_NOT_FOUND);
         }
         FindNoteDetailRspVO vo = JsonUtils.parseObject(cachedJson, FindNoteDetailRspVO.class);

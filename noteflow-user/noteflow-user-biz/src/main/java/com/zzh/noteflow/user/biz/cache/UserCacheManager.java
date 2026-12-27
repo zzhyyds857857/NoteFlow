@@ -4,8 +4,12 @@ import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.zzh.noteflow.user.biz.model.vo.FindUserProfileRspVO;
 import com.zzh.noteflow.user.dto.resp.FindUserByIdRspVO;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.binder.cache.CaffeineCacheMetrics;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
+import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -23,6 +27,7 @@ public class UserCacheManager {
             .initialCapacity(10000) // 设置初始容量为 10000 个条目
             .maximumSize(10000) // 设置缓存的最大容量为 10000 个条目
             .expireAfterWrite(1, TimeUnit.HOURS) // 设置缓存条目在写入后 1 小时过期
+            .recordStats()
             .build();
 
     /**
@@ -32,7 +37,16 @@ public class UserCacheManager {
             .initialCapacity(10000) // 设置初始容量为 10000 个条目
             .maximumSize(10000) // 设置缓存的最大容量为 10000 个条目
             .expireAfterWrite(5, TimeUnit.MINUTES) // 设置缓存条目在写入后 5 分钟过期
+            .recordStats()
             .build();
+
+    @Autowired(required = false)
+    public void bindMeterRegistry(MeterRegistry meterRegistry) {
+        if (Objects.nonNull(meterRegistry)) {
+            CaffeineCacheMetrics.monitor(meterRegistry, userInfoLocalCache, "noteflow_user_info_local");
+            CaffeineCacheMetrics.monitor(meterRegistry, profileLocalCache, "noteflow_user_profile_local");
+        }
+    }
 
     public FindUserByIdRspVO getUserInfo(Long userId) {
         return userId == null ? null : userInfoLocalCache.getIfPresent(userId);

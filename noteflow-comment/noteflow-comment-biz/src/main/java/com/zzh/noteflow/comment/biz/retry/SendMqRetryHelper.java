@@ -1,9 +1,12 @@
 package com.zzh.noteflow.comment.biz.retry;
 
+import com.zzh.framework.biz.context.context.TraceIdContextHolder;
+import com.zzh.framework.common.constant.GlobalConstants;
 import com.zzh.noteflow.comment.biz.domain.dataobject.MqSendFailDO;
 import com.zzh.noteflow.comment.biz.domain.mapper.MqSendFailDOMapper;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.rocketmq.client.producer.SendCallback;
 import org.apache.rocketmq.client.producer.SendResult;
 import org.apache.rocketmq.spring.core.RocketMQTemplate;
@@ -39,9 +42,13 @@ public class SendMqRetryHelper {
     public void asyncSend(String topic, String body) {
         log.info("==> 开始异步发送 MQ, Topic: {}, Body: {}", topic, body);
 
-        // 构建消息对象设置到消息体中
-        Message<String> message = MessageBuilder.withPayload(body)
-                .build();
+        // 构建消息对象设置到消息体中，并透传当前链路 TraceId 到 MQ 消息头
+        MessageBuilder<String> builder = MessageBuilder.withPayload(body);
+        String traceId = TraceIdContextHolder.getTraceId();
+        if (StringUtils.isNotBlank(traceId)) {
+            builder.setHeader(GlobalConstants.TRACE_ID_HEADER, traceId);
+        }
+        Message<String> message = builder.build();
 
         // 异步发送 MQ 消息，提升接口响应速度
         rocketMQTemplate.asyncSend(topic, message, new SendCallback() {

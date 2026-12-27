@@ -31,9 +31,9 @@ jobs:
       - name: Run Zero-Dependency Core Unit Tests
         run: >
           mvn -B test
-          -pl noteflow-gateway,noteflow-distributed-id-generator/noteflow-distributed-id-generator-biz,noteflow-user/noteflow-user-biz,noteflow-user-relation/noteflow-user-relation-biz,noteflow-count/noteflow-count-biz,noteflow-note/noteflow-note-biz,noteflow-comment/noteflow-comment-biz
+          -pl noteflow-framework/noteflow-spring-boot-starter-biz-context,noteflow-gateway,noteflow-distributed-id-generator/noteflow-distributed-id-generator-biz,noteflow-user/noteflow-user-biz,noteflow-user-relation/noteflow-user-relation-biz,noteflow-count/noteflow-count-biz,noteflow-note/noteflow-note-biz,noteflow-data-align,noteflow-comment/noteflow-comment-biz
           -am
-          -Dtest="RateLimiterConfigTest,PropertyFactoryTest,UserCacheManagerTest,UserServiceImplTest,RelationServiceImplTest,UserCountServiceImplTest,CountFeignApiFallbackTest,NoteDetailCacheManagerTest,LikeUnlikeNoteConsumerTest,NoteServiceImplTest,MqRetryJobTest,HeatCalculatorTest,CommentCacheManagerTest,CommentServiceImplTest"
+          -Dtest="TraceIdContextTest,TraceIdGlobalFilterTest,RateLimiterConfigTest,PropertyFactoryTest,UserCacheManagerTest,UserServiceImplTest,RelationServiceImplTest,UserCountServiceImplTest,CountFeignApiFallbackTest,CountNoteLikeConsumerTest,CountFansConsumerTest,NoteDetailCacheManagerTest,NoteObservabilityMetricsTest,LikeUnlikeNoteConsumerTest,NoteServiceImplTest,NoteLikeCountShardingXxlJobTest,FansCountShardingXxlJobTest,MqRetryJobTest,HeatCalculatorTest,CommentCacheManagerTest,CommentServiceImplTest,Comment2DBConsumerTest,DeleteCommentConsumerTest"
           -Dsurefire.failIfNoSpecifiedTests=false
           -DfailIfNoTests=false
 

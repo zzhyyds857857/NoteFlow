@@ -5,6 +5,8 @@ import cn.hutool.core.util.RandomUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.google.common.collect.Lists;
 import com.zzh.framework.biz.context.context.LoginUserContextHolder;
+import com.zzh.framework.biz.context.context.TraceIdContextHolder;
+import com.zzh.framework.common.constant.GlobalConstants;
 import com.zzh.framework.common.exception.BizException;
 import com.zzh.framework.common.response.Response;
 import com.zzh.framework.common.util.DateUtils;
@@ -30,6 +32,7 @@ import com.zzh.noteflow.note.biz.model.dto.mq.CollectUnCollectNoteMqDTO;
 import com.zzh.noteflow.note.biz.model.dto.mq.LikeUnlikeNoteMqDTO;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.rocketmq.client.producer.SendCallback;
 import org.apache.rocketmq.client.producer.SendResult;
 import org.apache.rocketmq.spring.core.RocketMQTemplate;
@@ -231,7 +234,7 @@ public class NoteInteractionService {
                 .noteCreatorId(creatorId) // 笔记发布者 ID
                 .build();
 
-        Message<String> message = MessageBuilder.withPayload(JsonUtils.toJsonString(likeUnlikeNoteMqDTO)).build();
+        Message<String> message = buildTracedMqMessage(likeUnlikeNoteMqDTO);
         String destination = MQConstants.TOPIC_LIKE_OR_UNLIKE + ":" + MQConstants.TAG_LIKE;
         String hashKey = String.valueOf(userId);
 
@@ -329,7 +332,7 @@ public class NoteInteractionService {
                 .build();
 
         // 构建消息对象，并将 DTO 转成 Json 字符串设置到消息体中
-        Message<String> message = MessageBuilder.withPayload(JsonUtils.toJsonString(likeUnlikeNoteMqDTO)).build();
+        Message<String> message = buildTracedMqMessage(likeUnlikeNoteMqDTO);
 
         // 通过冒号连接, 可让 MQ 发送给主题 Topic 时，携带上标签 Tag
         String destination = MQConstants.TOPIC_LIKE_OR_UNLIKE + ":" + MQConstants.TAG_UNLIKE;
@@ -498,7 +501,7 @@ public class NoteInteractionService {
                 .noteCreatorId(creatorId) // 笔记发布者 ID
                 .build();
 
-        Message<String> message = MessageBuilder.withPayload(JsonUtils.toJsonString(collectUnCollectNoteMqDTO)).build();
+        Message<String> message = buildTracedMqMessage(collectUnCollectNoteMqDTO);
         // 通过冒号连接, 可让 MQ 发送给主题 Topic 时，携带上标签 Tag
         String destination = MQConstants.TOPIC_COLLECT_OR_UN_COLLECT + ":" + MQConstants.TAG_COLLECT;
 
@@ -582,7 +585,7 @@ public class NoteInteractionService {
                 .noteCreatorId(creatorId)
                 .build();
 
-        Message<String> message = MessageBuilder.withPayload(JsonUtils.toJsonString(unCollectNoteMqDTO)).build();
+        Message<String> message = buildTracedMqMessage(unCollectNoteMqDTO);
         // 通过冒号连接, 可让 MQ 发送给主题 Topic 时，携带上标签 Tag
         String destination = MQConstants.TOPIC_COLLECT_OR_UN_COLLECT + ":" + MQConstants.TAG_UN_COLLECT;
 
@@ -607,5 +610,15 @@ public class NoteInteractionService {
     /** 当前是否同步落库（压测对照） */
     private boolean useSyncWrite() {
         return "sync".equalsIgnoreCase(likeMode);
+    }
+
+    /** 构建携带当前链路 X-Trace-Id 的 MQ 消息 */
+    private Message<String> buildTracedMqMessage(Object payload) {
+        MessageBuilder<String> builder = MessageBuilder.withPayload(JsonUtils.toJsonString(payload));
+        String traceId = TraceIdContextHolder.getTraceId();
+        if (StringUtils.isNotBlank(traceId)) {
+            builder.setHeader(GlobalConstants.TRACE_ID_HEADER, traceId);
+        }
+        return builder.build();
     }
 }

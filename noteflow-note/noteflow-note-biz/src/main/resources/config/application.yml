@@ -47,3 +47,17 @@ noteflow:
       rate-limit-mode: per-message  # per-message：每条 1 个令牌 / batch：每批 1 个（≈不限流） / off
       batch-size: 30        # 单批最大消费条数
       pull-interval: 0      # 拉取间隔(ms)，0 表示不限。1000 时消费能力仅 12.8 条/秒
+
+
+# ============ Actuator + Prometheus 指标暴露 ============
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      show-details: always
+  metrics:
+    tags:
+      application: ${spring.application.name:noteflow-note}

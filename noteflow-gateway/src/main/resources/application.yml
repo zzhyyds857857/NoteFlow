@@ -144,3 +144,16 @@ sa-token:
 #- Path=/auth/** ： 这个 Path 断言用于匹配请求路径。这里 /auth/** 表示所有以 /auth/ 开头的路径都会匹配这个路由规则。例如，/auth/login、/auth/register 都会被这个路由处理。/** 是一个通配符，表示任意的后续路径。
 #filters : 定义路由过滤器。
 #- StripPrefix=1: 表示去掉路径中的第一个部分。例如，当请求路径为 /auth/verification/code/send 时，去掉第一个前缀部分后，实际传递给 noteflow-auth 服务的路径将变成 /verification/code/send。
+
+# ============ Actuator + Prometheus 指标暴露 ============
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      show-details: always
+  metrics:
+    tags:
+      application: ${spring.application.name:noteflow-gateway}

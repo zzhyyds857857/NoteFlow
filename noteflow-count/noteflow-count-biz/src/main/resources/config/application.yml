@@ -30,3 +30,17 @@ mybatis-plus:
 mq-consumer: # MQ 消费者
   follow-unfollow: # 关注、取关
     rate-limit: 5000 # 每秒限流阈值
+
+
+# ============ Actuator + Prometheus 指标暴露 ============
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      show-details: always
+  metrics:
+    tags:
+      application: ${spring.application.name:noteflow-count}

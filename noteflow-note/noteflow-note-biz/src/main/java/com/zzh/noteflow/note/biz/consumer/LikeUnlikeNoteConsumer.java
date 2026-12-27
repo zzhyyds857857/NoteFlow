@@ -7,15 +7,20 @@ import com.google.common.util.concurrent.RateLimiter;
 import com.alibaba.cloud.nacos.NacosConfigManager;
 import com.alibaba.nacos.api.config.ConfigService;
 import com.alibaba.nacos.api.config.listener.AbstractListener;
+import com.zzh.framework.biz.context.context.TraceIdContextHolder;
+import com.zzh.framework.common.constant.GlobalConstants;
 import com.zzh.framework.common.util.JsonUtils;
 import com.zzh.noteflow.note.biz.constant.MQConstants;
 import com.zzh.noteflow.note.biz.domain.dataobject.NoteLikeDO;
 import com.zzh.noteflow.note.biz.domain.mapper.NoteLikeDOMapper;
 import com.zzh.noteflow.note.biz.model.dto.mq.LikeUnlikeNoteMqDTO;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import jakarta.annotation.PreDestroy;
 import jakarta.annotation.Resource;
 
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.rocketmq.client.consumer.DefaultMQPushConsumer;
 import org.apache.rocketmq.client.consumer.listener.ConsumeConcurrentlyStatus;
 import org.apache.rocketmq.client.consumer.listener.ConsumeOrderlyStatus;
@@ -25,9 +30,11 @@ import org.apache.rocketmq.client.producer.SendCallback;
 import org.apache.rocketmq.client.producer.SendResult;
 import org.apache.rocketmq.common.consumer.ConsumeFromWhere;
 import org.apache.rocketmq.common.message.Message;
+import org.apache.rocketmq.common.message.MessageExt;
 
 import org.apache.rocketmq.common.protocol.heartbeat.MessageModel;
 import org.apache.rocketmq.spring.core.RocketMQTemplate;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.yaml.snakeyaml.Yaml;
 import org.springframework.context.annotation.Bean;
@@ -82,6 +89,9 @@ public class LikeUnlikeNoteConsumer  {
     @Resource
     private NacosConfigManager nacosConfigManager;
 
+    @Autowired(required = false)
+    private MeterRegistry meterRegistry;
+
     /** 令牌桶（启动后按配置初始化，可被 Nacos 配置动态 setRate） */
     private volatile RateLimiter rateLimiter;
 
@@ -116,37 +126,42 @@ public class LikeUnlikeNoteConsumer  {
 
         // 注册消息监听器
         consumer.registerMessageListener((MessageListenerOrderly) (msgs, context) -> {
-            log.info("==> 【笔记点赞、取消点赞】本批次消息大小: {}", msgs.size());
-            try {
-                // 令牌桶流控, 以控制数据库能够承受的 QPS
-                acquireTokens(msgs.size());
+            String traceId = extractTraceId(msgs);
+            return TraceIdContextHolder.callWithTraceId(traceId, () -> {
+                Timer.Sample sample = meterRegistry != null ? Timer.start(meterRegistry) : null;
+                log.info("==> 【笔记点赞、取消点赞】本批次消息大小: {}", msgs.size());
+                try {
+                    // 令牌桶流控, 以控制数据库能够承受的 QPS
+                    acquireTokens(msgs.size());
 
-                // 幂等性: 通过联合唯一索引保证
+                    // 幂等性: 通过联合唯一索引保证
 
-                // 消息体 Json 字符串转 DTO
-                List<LikeUnlikeNoteMqDTO> likeUnlikeNoteMqDTOS = Lists.newArrayList();
-                msgs.forEach(msg -> {
-                    String msgJson = new String(msg.getBody());
-                    log.info("==> Consumer - Received message: {}", msgJson);
-                    likeUnlikeNoteMqDTOS.add(JsonUtils.parseObject(msgJson, LikeUnlikeNoteMqDTO.class));
-                });
-                // 1. 内存级操作合并 + 2. 按唯一键排序转 DO（防并发批量 upsert 死锁）
-                List<NoteLikeDO> noteLikeDOS = mergeAndSortOperations(likeUnlikeNoteMqDTOS);
+                    // 消息体 Json 字符串转 DTO
+                    List<LikeUnlikeNoteMqDTO> likeUnlikeNoteMqDTOS = Lists.newArrayList();
+                    msgs.forEach(msg -> {
+                        String msgJson = new String(msg.getBody());
+                        log.info("==> Consumer - Received message: {}", msgJson);
+                        likeUnlikeNoteMqDTOS.add(JsonUtils.parseObject(msgJson, LikeUnlikeNoteMqDTO.class));
+                    });
+                    // 1. 内存级操作合并 + 2. 按唯一键排序转 DO（防并发批量 upsert 死锁）
+                    List<NoteLikeDO> noteLikeDOS = mergeAndSortOperations(likeUnlikeNoteMqDTOS);
 
-                // 批量写入数据库
-                if (CollUtil.isNotEmpty(noteLikeDOS)) {
-                    // 批量写入
-                    noteLikeDOMapper.batchInsertOrUpdate(noteLikeDOS);
+                    // 批量写入数据库
+                    if (CollUtil.isNotEmpty(noteLikeDOS)) {
+                        // 批量写入
+                        noteLikeDOMapper.batchInsertOrUpdate(noteLikeDOS);
+                    }
+
+                    recordConsumeMetrics(msgs.size(), "success", sample);
+                    // 手动 ACK，告诉 RocketMQ 这批次消息消费成功
+                    return ConsumeOrderlyStatus.SUCCESS;
+                } catch (Exception e) {
+                    recordConsumeMetrics(msgs.size(), "fail", sample);
+                    log.error("", e);
+                    // 这样 RocketMQ 会暂停当前队列的消费一段时间，再重试
+                    return ConsumeOrderlyStatus.SUSPEND_CURRENT_QUEUE_A_MOMENT;
                 }
-
-
-                // 手动 ACK，告诉 RocketMQ 这批次消息消费成功
-                return ConsumeOrderlyStatus.SUCCESS;
-            } catch (Exception e) {
-                log.error("", e);
-                // 这样 RocketMQ 会暂停当前队列的消费一段时间，再重试
-                return ConsumeOrderlyStatus.SUSPEND_CURRENT_QUEUE_A_MOMENT;
-            }
+            });
         });
 
         // 初始化令牌桶（按配置）
@@ -271,6 +286,33 @@ public class LikeUnlikeNoteConsumer  {
         } catch (Exception e) {
             log.warn("## 解析 Nacos 限流配置失败: {}", e.getMessage());
             return null;
+        }
+    }
+
+    private String extractTraceId(List<MessageExt> msgs) {
+        if (CollUtil.isEmpty(msgs)) {
+            return null;
+        }
+        for (MessageExt msg : msgs) {
+            String tid = msg.getUserProperty(GlobalConstants.TRACE_ID_HEADER);
+            if (StringUtils.isNotBlank(tid)) {
+                return tid;
+            }
+        }
+        return null;
+    }
+
+    private void recordConsumeMetrics(int messageCount, String result, Timer.Sample sample) {
+        if (meterRegistry == null) {
+            return;
+        }
+        meterRegistry.counter("noteflow_mq_consume_messages_total",
+                "topic", MQConstants.TOPIC_LIKE_OR_UNLIKE,
+                "result", result).increment(messageCount);
+        if (sample != null) {
+            sample.stop(meterRegistry.timer("noteflow_mq_consume_duration",
+                    "topic", MQConstants.TOPIC_LIKE_OR_UNLIKE,
+                    "result", result));
         }
     }
 
