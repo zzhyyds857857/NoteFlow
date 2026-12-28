@@ -1,5 +1,10 @@
 # NoteFlow
 
+[![NoteFlow CI](https://github.com/zzhyyds857857/NoteFlow/actions/workflows/ci.yml/badge.svg)](https://github.com/zzhyyds857857/NoteFlow/actions/workflows/ci.yml)
+![Java 17](https://img.shields.io/badge/Java-17-ED8B00?logo=openjdk&logoColor=white)
+![Spring Boot 3](https://img.shields.io/badge/Spring%20Boot-3.0-6DB33F?logo=springboot&logoColor=white)
+![Vue 3](https://img.shields.io/badge/Vue-3-4FC08D?logo=vuedotjs&logoColor=white)
+
 面向创作者与社区用户的内容分享微服务平台，覆盖图文/视频笔记发布、点赞收藏、二级评论、关注关系与全文搜索。项目围绕**高并发读写治理**与**分布式最终一致性**演进，所有核心性能优化均配有 JMeter 对照压测数据、故障排查记录与自动化单元测试。
 
 > **技术栈**：Java 17 · Spring Boot 3 · Spring Cloud Alibaba（Nacos / Sentinel / Gateway） · MySQL / MyBatis-Plus · Redis（Caffeine + Redis 两级缓存 / Bloom / Lua 令牌桶） · Cassandra · RocketMQ · Elasticsearch · Canal · XXL-JOB · Sa-Token · BufferTrigger
@@ -85,7 +90,7 @@ flowchart LR
 | `noteflow_note_detail_cache_requests_total{layer}` | `noteflow-note` | 笔记详情分层命中（`l1` / `l2` / `db` / `null_hit`） |
 | `cache_*`（`noteflow_note_detail_local` / `noteflow_user_*_local` / `noteflow_comment_detail_local`） | `note` / `user` / `comment` | Caffeine 本地缓存命中、未命中、淘汰率 |
 | `noteflow_threadpool_{active,pool_size,queue_size,queue_remaining}{pool}` | `noteflow-note` | `noteDetailExecutor` 与 `taskExecutor` 活跃度与队列积压 |
-| `noteflow_mq_consume_messages_total` / `noteflow_mq_consume_duration` | `note` / `user-relation` / `comment` / `count` | 点赞/收藏落库、关注/取关落库、评论入库、点赞计数聚合 MQ 消费速率与耗时 |
+| `noteflow_mq_consume_messages_total` / `noteflow_mq_consume_duration` | `note` / `user-relation` / `comment` / `count` | 点赞/收藏落库、关注/取关落库、评论入库/点赞落库、点赞计数聚合 MQ 消费速率与耗时 |
 | `noteflow_mq_retry_result_total` / `noteflow_mq_retry_{pending,dead_letter}_gauge` | `noteflow-comment` | 评论失败表补偿重试结果与待重试/死信积压量 |
 
 - **超时、降级与领域分层**：核心调用方统一配置 OpenFeign 连接/读超时（`2s/3s`）并打通 `CountFeignApiFallback` 弱依赖降级（强依赖保持快速失败）；`NoteServiceImpl` 与 `CommentServiceImpl` 按命令/查询/互动（点赞）拆分为薄门面 + 高内聚领域服务（其中评论查询进一步细拆为 `CommentOneLevelQueryService`、`CommentChildQueryService` 与 `CommentCacheSyncService`），`UserCacheManager` / `CommentCacheManager` / `NoteDetailCacheManager` 独立组件化；`bootstrap.yml` 默认指向 `127.0.0.1`、`leaf.properties` 与业务配置全面支持环境变量与本地 `*-dev` 覆写脱敏。
@@ -141,17 +146,15 @@ flowchart LR
 # 全仓编译
 mvn clean install -DskipTests
 
-# 运行全部 38 个后端核心单元测试（107 用例，覆盖全仓全部业务模块与公共工具，同步接入 .github/workflows/ci.yml）
-mvn test -pl noteflow-framework/noteflow-common,noteflow-framework/noteflow-spring-boot-starter-biz-context,noteflow-gateway,noteflow-auth,noteflow-oss/noteflow-oss-biz,noteflow-kv/noteflow-kv-biz,noteflow-distributed-id-generator/noteflow-distributed-id-generator-biz,noteflow-user/noteflow-user-biz,noteflow-user-relation/noteflow-user-relation-biz,noteflow-count/noteflow-count-biz,noteflow-note/noteflow-note-biz,noteflow-data-align,noteflow-search/noteflow-search-biz,noteflow-comment/noteflow-comment-biz -am \
-  -Dtest="NumberUtilsTest,TraceIdContextTest,TraceIdGlobalFilterTest,RateLimiterConfigTest,AuthServiceImplTest,VerificationCodeServiceImplTest,FileStrategyAndServiceTest,NoteContentServiceImplTest,CommentContentServiceImplTest,SaveNoteContentConsumerTest,PropertyFactoryTest,UserCacheManagerTest,UserServiceImplTest,RelationServiceImplTest,FollowUnfollowConsumerTest,UserCountServiceImplTest,CountFeignApiFallbackTest,CountNoteLikeConsumerTest,CountFansConsumerTest,CountBufferTriggerShutdownTest,NoteDetailCacheManagerTest,NoteObservabilityMetricsTest,LikeUnlikeNoteConsumerTest,CollectUnCollectNoteConsumerTest,NoteServiceImplTest,NoteLikeCountShardingXxlJobTest,FansCountShardingXxlJobTest,CanalScheduleTest,CanalClientTest,SearchNoteServiceImplTest,MqRetryJobTest,HeatCalculatorTest,CommentCacheManagerTest,CommentServiceImplTest,CommentChildQueryServiceTest,Comment2DBConsumerTest,DeleteCommentConsumerTest,CommentBufferTriggerShutdownTest" \
-  -Dsurefire.failIfNoSpecifiedTests=false -DfailIfNoTests=false
+# 运行全仓全部 39 个后端零依赖单元测试（覆盖全部 14 个核心模块，同步接入 .github/workflows/ci.yml）
+mvn -B test
 ```
 
 > 集群启动后可使用跨平台接口冒烟脚本做全链路回归验收，用法见 [`scripts/e2e/README.md`](scripts/e2e/README.md)。
 
 ### 3. 启动顺序与关键开关
 - 推荐启动顺序：`user` → `kv` → `note` → `count` → `comment` → `user-relation` → `search` → `oss` → `auth` → `gateway`（`data-align`、`distributed-id-generator` 按需）。
-- 笔记服务压测/运行开关（`noteflow-note-biz/src/main/resources/config/application.yml`，可在 `application-dev.yml` 覆盖）：
+- 笔记服务压测/运行开关（`noteflow-note/noteflow-note-biz/src/main/resources/config/application.yml`，可在 `application-dev.yml` 覆盖）：
 
 ```yaml
 noteflow:

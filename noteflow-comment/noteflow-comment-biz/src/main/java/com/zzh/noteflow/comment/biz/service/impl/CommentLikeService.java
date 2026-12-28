@@ -4,6 +4,8 @@ import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.RandomUtil;
 import com.google.common.collect.Lists;
 import com.zzh.framework.biz.context.context.LoginUserContextHolder;
+import com.zzh.framework.biz.context.context.TraceIdContextHolder;
+import com.zzh.framework.common.constant.GlobalConstants;
 import com.zzh.framework.common.exception.BizException;
 import com.zzh.framework.common.response.Response;
 import com.zzh.framework.common.util.JsonUtils;
@@ -146,9 +148,8 @@ public class CommentLikeService {
                 .createTime(LocalDateTime.now())
                 .build();
 
-        // 构建消息对象，并将 DTO 转成 Json 字符串设置到消息体中
-        Message<String> message = MessageBuilder.withPayload(JsonUtils.toJsonString(likeUnlikeCommentMqDTO))
-                .build();
+        // 构建消息对象，并将 DTO 转成 Json 字符串设置到消息体中（透传 X-Trace-Id）
+        Message<String> message = buildMessageWithTraceId(JsonUtils.toJsonString(likeUnlikeCommentMqDTO));
 
         // 通过冒号连接, 可让 MQ 发送给主题 Topic 时，携带上标签 Tag
         String destination = MQConstants.TOPIC_COMMENT_LIKE_OR_UNLIKE + ":" + MQConstants.TAG_LIKE;
@@ -235,7 +236,7 @@ public class CommentLikeService {
                 .createTime(LocalDateTime.now())
                 .build();
 
-        Message<String> message = MessageBuilder.withPayload(JsonUtils.toJsonString(likeUnlikeCommentMqDTO)).build();
+        Message<String> message = buildMessageWithTraceId(JsonUtils.toJsonString(likeUnlikeCommentMqDTO));
 
         // 通过冒号连接, 可让 MQ 发送给主题 Topic 时，携带上标签 Tag
         String destination = MQConstants.TOPIC_COMMENT_LIKE_OR_UNLIKE + ":" + MQConstants.TAG_UNLIKE;
@@ -257,6 +258,15 @@ public class CommentLikeService {
         });
 
         return Response.success();
+    }
+
+    private Message<String> buildMessageWithTraceId(String payload) {
+        MessageBuilder<String> builder = MessageBuilder.withPayload(payload);
+        String traceId = TraceIdContextHolder.getTraceId();
+        if (StringUtils.isNotBlank(traceId)) {
+            builder.setHeader(GlobalConstants.TRACE_ID_HEADER, traceId);
+        }
+        return builder.build();
     }
 
     /**

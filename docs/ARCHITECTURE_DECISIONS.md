@@ -77,7 +77,7 @@
   3. 定时任务 `MqRetryJob` 获取 **Redis 分布式锁**防多实例并发重复扫表，按批捞取失败消息重投；单条超过最大重试次数（默认 5 次）转 `status=2`（死信待人工介入）并上报 Micrometer 指标 `noteflow_mq_retry_dead_letter_gauge`，避免坏消息无限重试拖垮扫表；
   4. 下游 `Comment2DBConsumer` 批量写入配合唯一键幂等，允许安全重投。
 - **源码入口**：
-  - `noteflow-comment/noteflow-comment-biz/src/main/java/com/zzh/noteflow/comment/biz/retry/MqRetryJob.java`
+  - `noteflow-comment/noteflow-comment-biz/src/main/java/com/zzh/noteflow/comment/biz/job/MqRetryJob.java`
   - `noteflow-comment/noteflow-comment-biz/src/main/java/com/zzh/noteflow/comment/biz/consumer/Comment2DBConsumer.java`
 
 ---

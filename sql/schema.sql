@@ -1,5 +1,6 @@
 -- ============================================================
--- NoteFlow 鏁版嵁搴撳叏閲忓缓琛ㄨ剼鏈琝n-- 瀵煎嚭鑷� MySQL 8.x `noteflow` 搴擄紝宸茶嚜鍔ㄥ拷鐣ユ寜鏃ュ姩鎬佺敓鎴愮殑瀵硅处涓存椂鍒嗚〃
+-- NoteFlow 数据库全量建表脚本
+-- 导出自 MySQL 8.x `noteflow` 库，已自动忽略按日动态生成的对账临时分表
 -- ============================================================
 
 CREATE DATABASE IF NOT EXISTS `noteflow` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
@@ -110,10 +111,10 @@ CREATE TABLE `t_mq_send_fail` (
   `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键ID',
   `topic` varchar(255) NOT NULL COMMENT 'MQ主题',
   `body_json` text NOT NULL COMMENT '消息体JSON',
-  `retry_count` int NOT NULL DEFAULT '0' COMMENT '宸查噸璇曟鏁�',
-  `status` tinyint NOT NULL DEFAULT '0' COMMENT '閲嶈瘯鐘舵�侊細0-寰呴噸璇曪紝2-瓒呰繃鏈�澶ч噸璇曟鏁帮紙寰呬汉宸ヤ粙鍏ワ級',
+  `retry_count` int NOT NULL DEFAULT '0' COMMENT '已重试次数',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '重试状态：0-待重试，2-超过最大重试次数（待人工介入）',
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '鏇存柊鏃堕棿',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   PRIMARY KEY (`id`),
   KEY `idx_status_id` (`status`,`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='MQ发送失败记录表';
@@ -259,7 +260,7 @@ CREATE TABLE `t_topic` (
 DROP TABLE IF EXISTS `t_user`;
 CREATE TABLE `t_user` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键ID',
-  `noteflow_id` varchar(15) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '小哈书号(唯一凭证)',
+  `noteflow_id` varchar(15) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'NoteFlow号(唯一凭证)',
   `password` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '密码',
   `nickname` varchar(24) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '昵称',
   `avatar` varchar(120) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '头像',
