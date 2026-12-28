@@ -58,7 +58,7 @@
 - **问题背景**：点赞、收藏、评论、粉丝数以及评论热度/首条回复更新如逐条直写 MySQL，会产生大量热点行锁竞争。
 - **最终决策（双保险最终一致）**：
   1. **内存攒批聚合**：全仓 8 个聚合消费者采用快手 `BufferTrigger`（上限 1000 条或 1 秒触发一次）合并同目标计数增量后再写 Redis Hash 与异步落库。
-  2. **优雅停机防丢**：全部 8 个 `BufferTrigger` 消费者补齐 `@PreDestroy` 钩子调用 `bufferTrigger.manuallyDoTrigger()`，在正常 `SIGTERM` 滚动发布时将内存残留批次刷出。
+  2. **优雅停机防丢**：全仓 12 个微服务统一开启 `server.shutdown: graceful`（`timeout-per-shutdown-phase: 30s`）确保 `SIGTERM` 滚动发布时先停接新流量并等待在途 HTTP 请求完成，同时全部 8 个 `BufferTrigger` 消费者补齐 `@PreDestroy` 钩子调用 `bufferTrigger.manuallyDoTrigger()` 刷出内存残留批次。
   3. **T+1 分布式分片对账**：应对进程 `kill -9`、宕机或 MQ 异常丢失，`noteflow-data-align` 通过 XXL-JOB 广播分片任务按日重算当日发生过变更的用户/笔记计数并覆写校准。
 - **源码入口**：
   - `noteflow-count/noteflow-count-biz/src/main/java/com/zzh/noteflow/count/biz/consumer/`
@@ -100,10 +100,11 @@
 
 ## ADR-07：网关分级限流、全链路 TraceId 与弱依赖降级
 
-- **网关分级限流**：`noteflow-gateway` 基于 Spring Cloud Gateway 原生 Redis + Lua `RequestRateLimiter`，已登录按 `userId`、未登录按客户端 IP 限流；按业务特征分级（`auth` 5 req/s、`note`/`search` 50 req/s、其余 20 req/s），`RateLimitResponseFilter` 统一包装 429 JSON 响应，前端 `request.ts` 内置 3.5 秒冷却防 Toast 刷屏。
+- **网关零信任身份头与分级限流**：`AddUserId2HeaderFilter` 在入口无条件剥离外部客户端传入的 `userId` 请求头（覆盖未登录、已登录与异常分支），仅在 Sa-Token 鉴权通过后覆写可信 `userId`，杜绝 Header Spoofing / IDOR 水平越权；同时基于 Spring Cloud Gateway 原生 Redis + Lua `RequestRateLimiter`，已登录按 `userId`、未登录按客户端 IP 限流；按业务特征分级（`auth` 5 req/s、`note`/`search` 50 req/s、其余 20 req/s），`RateLimitResponseFilter` 统一包装 429 JSON 响应，前端 `request.ts` 内置 3.5 秒冷却防 Toast 刷屏。
 - **全链路 TraceId 透传**：`TraceIdGlobalFilter` 生成/透传 `X-Trace-Id` 并回写响应头 → Servlet Filter 写入 `TransmittableThreadLocal` + `MDC` → `FeignRequestInterceptor` 透传下游 RPC → `MdcTaskDecorator` 透传异步线程池与 `CompletableFuture` → RocketMQ 生产/消费端通过 `UserProperty` 透传。
 - **强弱依赖分级降级**：强依赖（用户认证、笔记主体、KV 正文）保留快速失败；弱依赖（`CountFeignApiFallback` 计数查询）接入 OpenFeign + Sentinel 降级返回 `0` 兜底，确保计数服务短暂不可用时主页与列表主流程仍 HTTP 200 可用。
 - **源码入口**：
+  - `noteflow-gateway/src/main/java/com/zzh/noteflow/gateway/filter/AddUserId2HeaderFilter.java`
   - `noteflow-gateway/src/main/java/com/zzh/noteflow/gateway/filter/TraceIdGlobalFilter.java`
   - `noteflow-gateway/src/main/java/com/zzh/noteflow/gateway/config/RateLimiterConfig.java`
   - `noteflow-framework/noteflow-spring-boot-starter-biz-context/src/main/java/com/zzh/framework/biz/context/context/TraceIdContextHolder.java`

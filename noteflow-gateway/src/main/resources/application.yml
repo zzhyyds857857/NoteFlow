@@ -1,6 +1,9 @@
 server:
   port: 8000 # 指定启动端口
+  shutdown: graceful # 优雅停机：停接新流量并等待在途 HTTP 请求完成
 spring:
+  lifecycle:
+    timeout-per-shutdown-phase: 30s # 优雅停机宽限期
   cloud:
     gateway:
       # 路由配置：结合业务读写特征为不同路由配置分级令牌桶限流（基于 Redis + Lua，已登录按 userId，未登录按客户端 IP）

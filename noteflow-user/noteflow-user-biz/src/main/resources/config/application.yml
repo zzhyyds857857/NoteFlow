@@ -1,9 +1,12 @@
 server:
   port: 8083 # 项目启动的端口
+  shutdown: graceful # 优雅停机：停接新流量并等待在途 HTTP 请求完成
 
 spring:
   profiles:
     active: dev # 默认激活 dev 本地开发环境
+  lifecycle:
+    timeout-per-shutdown-phase: 30s # 优雅停机宽限期
   cloud:
     openfeign:
       client:

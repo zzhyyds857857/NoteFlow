@@ -1,9 +1,12 @@
 server:
   port: 8081 # 服务端口
+  shutdown: graceful # 优雅停机：停接新流量并等待在途 HTTP 请求完成
 
 spring:
   profiles:
     active: dev # 激活 dev 环境配置
+  lifecycle:
+    timeout-per-shutdown-phase: 30s # 优雅停机宽限期
 
 ############## Sa-Token 配置 (文档: https://sa-token.cc) ##############
 sa-token:

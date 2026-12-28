@@ -73,12 +73,12 @@ flowchart LR
 - **消费端一致性与吞吐调优**：同批次按 `createTime` 保留同 `(userId, noteId)` 最新态（替代原奇偶抵消逻辑）；批量 `INSERT ... ON DUPLICATE KEY UPDATE` 前按 `(user_id, note_id)` 升序排序彻底消除死锁；支持 `per-message` 令牌桶流控与 Nacos 动态监听热更新阈值（按当前 profile 自动拼装 DataId）。
 
 ### 3. 计数聚合、优雅停机刷盘与 T+1 分片对账
-- **写聚合与优雅停机刷盘**：点赞、收藏、评论、粉丝数及评论热度/首条回复更新共 8 个异步消费链路均经快手 `BufferTrigger` 按「最多 1000 条或 1 秒」攒批聚合后写 Redis 并批量落库，且全部补充 `@PreDestroy` 优雅停机钩子调用 `bufferTrigger.manuallyDoTrigger()` 刷出内存中残留批次。
+- **写聚合与优雅停机刷盘**：全仓 12 个微服务统一开启 `server.shutdown: graceful`（30s 宽限期）等待在途 HTTP 请求完成；点赞、收藏、评论、粉丝数及评论热度/首条回复更新共 8 个异步消费链路均经快手 `BufferTrigger` 按「最多 1000 条或 1 秒」攒批聚合后写 Redis 并批量落库，且全部补充 `@PreDestroy` 优雅停机钩子调用 `bufferTrigger.manuallyDoTrigger()` 刷出内存中残留批次。
 - **最终一致兜底**：`noteflow-data-align` 通过 XXL-JOB 分片任务按日重算当日有变更的笔记/用户计数，形成「优雅停机刷盘 + T+1 分片对账」双保险。
 
 ### 4. 消息补偿高可用、网关分级限流与增量搜索
 - **评论可靠投递**：异步发 MQ 失败先走 Spring Retry，仍失败写入 `t_mq_send_fail`；`MqRetryJob` 通过 **Redis 分布式锁**防止多实例重复扫表，单条记录重试达上限（默认 5 次）转死信状态并告警，配合消费端 `INSERT IGNORE` 实现幂等落库。
-- **网关分级限流**：`noteflow-gateway` 基于 Spring Cloud Gateway 原生 Redis + Lua `RequestRateLimiter`（已登录按 `userId`、未登录按客户端 IP），按业务特征分级限流（`auth` 5/s、`note`/`search` 50/s、其余 20/s），并由 `RateLimitResponseFilter` 统一包装 429 JSON 响应。
+- **网关零信任身份头与分级限流**：`AddUserId2HeaderFilter` 入口无条件剥离外部伪造的 `userId` 请求头，仅在 Sa-Token 鉴权通过后覆写可信 `userId`，防止 Header Spoofing / IDOR 越权；同时基于 Spring Cloud Gateway 原生 Redis + Lua `RequestRateLimiter`（已登录按 `userId`、未登录按客户端 IP），按业务特征分级限流（`auth` 5/s、`note`/`search` 50/s、其余 20/s），并由 `RateLimitResponseFilter` 统一包装 429 JSON 响应。
 - **搜索同步与断线容错**：`noteflow-search` 支持 `canal.enabled`（默认 `false`）条件装配与启动地址防御校验，`CanalSchedule` 区分连接异常与业务异常，断线自动退避重连恢复订阅与位点。
 
 ### 5. 全链路可观测性、韧性治理与领域分层
@@ -146,7 +146,7 @@ flowchart LR
 # 全仓编译
 mvn clean install -DskipTests
 
-# 运行全仓全部 39 个后端零依赖单元测试（覆盖全部 14 个核心模块，同步接入 .github/workflows/ci.yml）
+# 运行全仓全部 40 个后端零依赖单元测试（覆盖全部 14 个核心模块，同步接入 .github/workflows/ci.yml）
 mvn -B test
 ```
 

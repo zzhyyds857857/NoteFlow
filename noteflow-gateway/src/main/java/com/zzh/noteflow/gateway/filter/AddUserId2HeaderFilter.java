@@ -2,67 +2,70 @@ package com.zzh.noteflow.gateway.filter;
 
 import cn.dev33.satoken.reactor.context.SaReactorSyncHolder;
 import cn.dev33.satoken.stp.StpUtil;
+import com.zzh.framework.common.constant.GlobalConstants;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.cloud.gateway.filter.GlobalFilter;
-import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
 /**
- * @Description: 从 Sa-Token 获取 userId 并添加到请求头
- * @Author: zzh
- * @Date: 2022/3/21 10:09
+ * 网关零信任身份头过滤器：
+ * 1. 无条件剥离外部客户端伪造的 userId 请求头，防止未登录越权访问私密资源或已登录冒充他人（Header Spoofing / IDOR）；
+ * 2. 仅当 Sa-Token 鉴权通过后，由网关覆写可信的登录用户 ID 透传给下游微服务。
  */
 @Slf4j
 @Component
-@Order(-100)//优先级设为负数，确保在所有业务逻辑之前执行
-public class AddUserId2HeaderFilter implements GlobalFilter { // 实现 Ordered
+@Order(-100)
+public class AddUserId2HeaderFilter implements GlobalFilter {
 
     /**
-     * 请求头中，用户 ID 的键
+     * 请求头中用户 ID 的键（与下游 HeaderUserId2ContextFilter 保持一致）
      */
-    private static final String HEADER_USER_ID = "userId";
-
+    private static final String HEADER_USER_ID = GlobalConstants.USER_ID;
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
-        log.info("==================> TokenConvertFilter 开始");
+        log.debug("==> AddUserId2HeaderFilter 开始");
 
-        //将请求上下文绑定到 Sa-Token
-        SaReactorSyncHolder.setContext(exchange);//把当前的请求上下文（包含 Header、Cookie 等）“塞”给 Sa-Token
+        // 零信任边界：无论是否登录或后续是否发生异常，先无条件清除外部传入的所有 userId 请求头
+        ServerWebExchange sanitizedExchange = exchange.mutate()
+                .request(builder -> builder.headers(headers -> headers.remove(HEADER_USER_ID)))
+                .build();
 
-
+        // 将请求上下文绑定到 Sa-Token
+        SaReactorSyncHolder.setContext(exchange);
         try {
-            //检查是否登录
-            //未登录 → 直接放行（不添加 userId）
-            if (!StpUtil.isLogin()) {
-                log.warn("## 用户未登录，直接放行");
-                return chain.filter(exchange);
+            Long userId = resolveLoginUserId();
+            if (userId == null) {
+                log.debug("## 用户未登录，已剥离外部 userId 请求头并放行");
+                return chain.filter(sanitizedExchange);
             }
 
-            //已登录 → 获取当前登录用户的 ID
-            Long userId = StpUtil.getLoginIdAsLong();
-            log.info("## 成功获取用户 ID: {}", userId);
-
-            // 将 userId 添加到请求头
-            ServerWebExchange newExchange = exchange.mutate()//WebFlux（异步）=网关 的请求对象是不可变的。要加 Header，必须通过 mutate() 创建一个新副本，把userId塞进 Header 里。
-                    .request(builder -> builder.header(HEADER_USER_ID, String.valueOf(userId)))
+            log.debug("## 鉴权通过，写入可信 userId 到请求头: {}", userId);
+            ServerWebExchange trustedExchange = sanitizedExchange.mutate()
+                    .request(builder -> builder.headers(headers -> headers.set(HEADER_USER_ID, String.valueOf(userId))))
                     .build();
 
-            log.info("## 已添加 userId 到请求头: {}", userId);
-
-            return chain.filter(newExchange);//带着新加的 Header 继续往下走，最终转发给微服务。
-
+            return chain.filter(trustedExchange);
         } catch (Exception e) {
-            log.error("## Sa-Token 处理异常: ", e);
-            // 若没有登录，则直接放行
-            return chain.filter(exchange);
+            log.error("## Sa-Token 解析异常，已剥离外部 userId 请求头并降级按未登录放行: ", e);
+            return chain.filter(sanitizedExchange);
         } finally {
-            //清理上下文，防止内存泄漏 因为WebFlux线程是复用的
+            // 清理上下文，防止 WebFlux 复用线程造成内存泄漏或上下文串扰
             SaReactorSyncHolder.clearContext();
         }
+    }
+
+    /**
+     * 解析当前登录用户 ID（抽取为 package-private 便于零依赖单测覆写）
+     */
+    Long resolveLoginUserId() {
+        if (!StpUtil.isLogin()) {
+            return null;
+        }
+        return StpUtil.getLoginIdAsLong();
     }
 }
