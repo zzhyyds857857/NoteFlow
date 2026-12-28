@@ -689,9 +689,10 @@ public class NoteQueryService {
                         noteLikeFilterHelper.batchAddNoteCollect2BloomAndExpire(currUserId, expireSeconds, bloomUserNoteCollectListKey);
                     });
                     isCollected = true;
+                } else {
+                    // 若目标笔记未被收藏，查询当前用户是否有收藏其他笔记，有则同步初始化布隆过滤器
+                    noteLikeFilterHelper.batchAddNoteCollect2BloomAndExpire(currUserId, expireSeconds, bloomUserNoteCollectListKey);
                 }
-                // 若目标笔记未被收藏，查询当前用户是否有收藏其他笔记，有则同步初始化布隆过滤器
-                noteLikeFilterHelper.batchAddNoteCollect2BloomAndExpire(currUserId, expireSeconds, bloomUserNoteCollectListKey);
 
             }
 
@@ -703,18 +704,19 @@ public class NoteQueryService {
 
                 if (Objects.nonNull(score)) {
                     isCollected = true;
-                }
-                // 若 Score 为空，则表示 ZSet 收藏列表中不存在，查询数据库校验
-                LambdaQueryWrapper<NoteCollectionDO> queryWrapper = new LambdaQueryWrapper<>();
-                queryWrapper.eq(NoteCollectionDO::getUserId, currUserId)
-                        .eq(NoteCollectionDO::getNoteId, noteId)
-                        .eq(NoteCollectionDO::getStatus, 1)
-                        .last("limit 1");
-                Long count = noteCollectionDOMapper.selectCount(queryWrapper);
-                if (count > 0) {
-                    // 数据库里面有收藏记录，所以 Redis 中 ZSet 已过期被删除，需要重新异步初始化 ZSet
-                    noteLikeFilterHelper.asynInitUserNoteCollectsZSet(currUserId, userNoteCollectZSetKey);
-                    isCollected = true;
+                } else {
+                    // 若 Score 为空，则表示 ZSet 收藏列表中不存在，查询数据库校验
+                    LambdaQueryWrapper<NoteCollectionDO> queryWrapper = new LambdaQueryWrapper<>();
+                    queryWrapper.eq(NoteCollectionDO::getUserId, currUserId)
+                            .eq(NoteCollectionDO::getNoteId, noteId)
+                            .eq(NoteCollectionDO::getStatus, 1)
+                            .last("limit 1");
+                    Long count = noteCollectionDOMapper.selectCount(queryWrapper);
+                    if (count > 0) {
+                        // 数据库里面有收藏记录，所以 Redis 中 ZSet 已过期被删除，需要重新异步初始化 ZSet
+                        noteLikeFilterHelper.asynInitUserNoteCollectsZSet(currUserId, userNoteCollectZSetKey);
+                        isCollected = true;
+                    }
                 }
             }
         }
@@ -770,10 +772,10 @@ public class NoteQueryService {
                     threadPoolTaskExecutor.submit(() ->
                             noteLikeFilterHelper.batchAddNoteLike2FilterAndExpire(currUserId, expireSeconds, userNoteLikeFilterKey));
                     isLiked = true;
+                } else {
+                    // 若目标笔记未被点赞，查询当前用户是否有点赞其他笔记，有则同步初始化布隆过滤器
+                    noteLikeFilterHelper.batchAddNoteLike2FilterAndExpire(currUserId, expireSeconds, userNoteLikeFilterKey);
                 }
-
-                // 若目标笔记未被点赞，查询当前用户是否有点赞其他笔记，有则同步初始化布隆过滤器
-                noteLikeFilterHelper.batchAddNoteLike2FilterAndExpire(currUserId, expireSeconds, userNoteLikeFilterKey);
 
             }
             // 目标笔记已经被点赞 (可能存在误判，需要进一步确认)布隆过滤器不支持删除取消点赞但还在
@@ -782,24 +784,24 @@ public class NoteQueryService {
 
                 // 获取指定 noteId 在 ZSet 中的分数
                 Double score = redisTemplate.opsForZSet().score(userNoteLikeZSetKey, noteId);
-                // 如果 score 不为 null，说明确实已点赞，抛出异常
-                if(Objects.nonNull(score)){
+                // 如果 score 不为 null，说明确实已点赞，直接返回无需穿透 DB
+                if (Objects.nonNull(score)) {
                     isLiked = true;
-                }
+                } else {
+                    // 若 Score 为空，则表示 ZSet 点赞列表中不存在 可能是布隆过滤器误判，实际未点赞
+                    //查询数据库校验
+                    LambdaQueryWrapper<NoteLikeDO> queryWrapper = new LambdaQueryWrapper<>();
+                    queryWrapper.eq(NoteLikeDO::getUserId, currUserId)
+                            .eq(NoteLikeDO::getNoteId, noteId)
+                            .eq(NoteLikeDO::getStatus, 1)
+                            .last("limit 1");
+                    Long count = noteLikeDOMapper.selectCount(queryWrapper);
 
-                // 若 Score 为空，则表示 ZSet 点赞列表中不存在 可能是布隆过滤器误判，实际未点赞
-                //查询数据库校验
-                LambdaQueryWrapper<NoteLikeDO> queryWrapper = new LambdaQueryWrapper<>();
-                queryWrapper.eq(NoteLikeDO::getUserId, currUserId)
-                        .eq(NoteLikeDO::getNoteId, noteId)
-                        .eq(NoteLikeDO::getStatus, 1)
-                        .last("limit 1");
-                Long count = noteLikeDOMapper.selectCount(queryWrapper);
-
-                if(count > 0) {
-                    // 数据库里面有点赞记录，而 Redis 中 ZSet 不存在，需要重新异步初始化 ZSet
-                    noteLikeFilterHelper.asynInitUserNoteLikesZSet(currUserId, userNoteLikeZSetKey);
-                    isLiked = true;
+                    if (count > 0) {
+                        // 数据库里面有点赞记录，而 Redis 中 ZSet 不存在，需要重新异步初始化 ZSet
+                        noteLikeFilterHelper.asynInitUserNoteLikesZSet(currUserId, userNoteLikeZSetKey);
+                        isLiked = true;
+                    }
                 }
             }
         }

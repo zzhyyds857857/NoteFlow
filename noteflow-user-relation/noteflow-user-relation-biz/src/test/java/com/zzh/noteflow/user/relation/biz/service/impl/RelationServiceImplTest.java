@@ -1,15 +1,32 @@
 package com.zzh.noteflow.user.relation.biz.service.impl;
 
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import com.zzh.framework.biz.context.context.LoginUserContextHolder;
 import com.zzh.framework.common.response.PageResponse;
+import com.zzh.framework.common.response.Response;
+import com.zzh.framework.common.util.JsonUtils;
 import com.zzh.noteflow.count.vo.FindUserCountsByIdRspVO;
 import com.zzh.noteflow.user.dto.resp.FindUserByIdRspVO;
 import com.zzh.noteflow.user.relation.biz.constant.RedisKeyConstants;
+import com.zzh.noteflow.user.relation.biz.domain.dataobject.FollowingDO;
+import com.zzh.noteflow.user.relation.biz.domain.mapper.FollowingDOMapper;
+import com.zzh.noteflow.user.relation.biz.enums.LuaResultEnum;
 import com.zzh.noteflow.user.relation.biz.model.dto.FindFansListReqDTO;
 import com.zzh.noteflow.user.relation.biz.model.dto.FindFollowingListReqDTO;
+import com.zzh.noteflow.user.relation.biz.model.dto.FollowUserReqDTO;
+import com.zzh.noteflow.user.relation.biz.model.dto.UnfollowUserReqDTO;
 import com.zzh.noteflow.user.relation.biz.model.vo.FindFansUserRspVO;
 import com.zzh.noteflow.user.relation.biz.model.vo.FindFollowingUserRspVO;
 import com.zzh.noteflow.user.relation.biz.rpc.CountRpcService;
 import com.zzh.noteflow.user.relation.biz.rpc.UserRpcService;
+import org.apache.ibatis.builder.MapperBuilderAssistant;
+import org.apache.rocketmq.client.producer.SendCallback;
+import org.apache.rocketmq.spring.core.RocketMQTemplate;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -18,12 +35,16 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.ZSetOperations;
+import org.springframework.data.redis.core.script.RedisScript;
+import org.springframework.messaging.Message;
 
+import java.time.LocalDateTime;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 /**
@@ -45,12 +66,31 @@ class RelationServiceImplTest {
     @Mock
     private CountRpcService countRpcService;
 
+    @Mock
+    private FollowingDOMapper followingDOMapper;
+
+    @Mock
+    private RocketMQTemplate rocketMQTemplate;
+
     @InjectMocks
     private RelationServiceImpl relationService;
 
+    @BeforeAll
+    static void initStatics() {
+        ObjectMapper mapper = new ObjectMapper();
+        mapper.registerModule(new JavaTimeModule());
+        JsonUtils.init(mapper);
+        TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), FollowingDO.class);
+    }
+
     @BeforeEach
     void setUp() {
-        when(redisTemplate.opsForZSet()).thenReturn(zSetOperations);
+        lenient().when(redisTemplate.opsForZSet()).thenReturn(zSetOperations);
+    }
+
+    @AfterEach
+    void tearDown() {
+        LoginUserContextHolder.remove();
     }
 
     @Test
@@ -161,5 +201,40 @@ class RelationServiceImplTest {
         assertEquals(104L, rsp.getData().get(0).getUserId());
         assertEquals(0L, rsp.getData().get(0).getNoteTotal());
         assertEquals(0L, rsp.getData().get(0).getFansTotal());
+    }
+
+    @Test
+    void follow_whenZSetNotExist_shouldQueryFollowingByUserIdNotPrimaryKey() {
+        LoginUserContextHolder.setUserId(104L);
+        when(userRpcService.findById(205L)).thenReturn(FindUserByIdRspVO.builder().id(205L).nickName("博主").build());
+        when(redisTemplate.execute(any(RedisScript.class), anyList(), any(), any()))
+                .thenReturn(LuaResultEnum.ZSET_NOT_EXIST.getCode());
+        when(followingDOMapper.selectList(any())).thenReturn(List.of());
+
+        Response<Void> rsp = relationService.follow(FollowUserReqDTO.builder().followUserId(205L).build());
+
+        assertTrue(rsp.isSuccess());
+        verify(followingDOMapper).selectList(any());
+        verify(followingDOMapper, never()).selectBatchIds(anyCollection());
+        verify(rocketMQTemplate).asyncSendOrderly(anyString(), any(Message.class), eq("104"), any(SendCallback.class));
+    }
+
+    @Test
+    void unfollow_whenZSetNotExist_shouldQueryFollowingByUserIdAndSendOrderlyMq() {
+        LoginUserContextHolder.setUserId(104L);
+        when(userRpcService.findById(205L)).thenReturn(FindUserByIdRspVO.builder().id(205L).nickName("博主").build());
+        when(redisTemplate.execute(any(RedisScript.class), anyList(), eq(205L)))
+                .thenReturn(LuaResultEnum.ZSET_NOT_EXIST.getCode())
+                .thenReturn(LuaResultEnum.FOLLOW_SUCCESS.getCode());
+        when(followingDOMapper.selectList(any())).thenReturn(List.of(
+                FollowingDO.builder().userId(104L).followingUserId(205L).createTime(LocalDateTime.now()).build()
+        ));
+
+        Response<Void> rsp = relationService.unfollow(UnfollowUserReqDTO.builder().unfollowUserId(205L).build());
+
+        assertTrue(rsp.isSuccess());
+        verify(followingDOMapper).selectList(any());
+        verify(followingDOMapper, never()).selectBatchIds(anyCollection());
+        verify(rocketMQTemplate).asyncSendOrderly(anyString(), any(Message.class), eq("104"), any(SendCallback.class));
     }
 }

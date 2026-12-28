@@ -12,6 +12,9 @@ public class NumberUtils {
      * @return
      */
     public static String formatNumberString(long number) {
+        if (number <= 0) {
+            return "0"; // 防御异常负计数，展示层统一兜底为 0
+        }
         if (number < 10000) {
             return String.valueOf(number);  // 小于 1 万显示原始数字
         } else if (number >= 10000 && number < 100000000) {

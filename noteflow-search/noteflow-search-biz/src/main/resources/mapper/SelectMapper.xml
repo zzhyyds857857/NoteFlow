@@ -4,10 +4,10 @@
 
     <select id="selectEsNoteIndexData" resultType="map" parameterType="map">
         select n.id , n.title , n.topic_name as topic , n.type,
-               substring(n.img_uris,',',1)as cover,
+               ifnull(SUBSTRING_INDEX(n.img_uris, ',', 1), '') as cover,
                DATE_FORMAT(n.create_time,'%Y-%m-%d %H:%i:%s') as create_time,
                DATE_FORMAT(n.update_time,'%Y-%m-%d %H:%i:%s') as update_time,
-               u.nickname as creator_nickname,u.id as creator_id,
+               u.nickname as nickname, u.avatar as avatar, u.id as creator_id,
                ifnull(nc.like_total ,0) as like_total,
                ifnull(nc.comment_total,0) as comment_total,
                ifnull(nc.collect_total,0) as collect_total

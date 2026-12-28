@@ -115,8 +115,9 @@ public class RelationServiceImpl implements RelationService {
 
         // 如果ZSet 关注列表不存在
         if (Objects.equals(result, LuaResultEnum.ZSET_NOT_EXIST.getCode())) {
-            // 从数据库查询当前用户的关注关系记录
-            List<FollowingDO> followingDOS = followingDOMapper.selectBatchIds(Collections.singletonList(userId));
+            // 从数据库查询当前用户的关注关系记录（按 user_id 精确查询，而非主键 id）
+            List<FollowingDO> followingDOS = followingDOMapper.selectList(
+                    new LambdaQueryWrapper<FollowingDO>().eq(FollowingDO::getUserId, userId));
             // 随机过期时间
             // 保底1天+随机秒数
             long expireSeconds = 60*60*24 + RandomUtil.randomInt(60*60*24);
@@ -226,8 +227,9 @@ public class RelationServiceImpl implements RelationService {
         }
 
         if (Objects.equals(result, LuaResultEnum.ZSET_NOT_EXIST.getCode())) { // ZSET 关注列表不存在
-            // 从数据库查询当前用户的关注关系记录
-            List<FollowingDO> followingDOS = followingDOMapper.selectBatchIds(Collections.singletonList(userId));
+            // 从数据库查询当前用户的关注关系记录（按 user_id 精确查询，而非主键 id）
+            List<FollowingDO> followingDOS = followingDOMapper.selectList(
+                    new LambdaQueryWrapper<FollowingDO>().eq(FollowingDO::getUserId, userId));
 
             // 随机过期时间
             // 保底1天+随机秒数

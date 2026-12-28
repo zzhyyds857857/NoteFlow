@@ -17,14 +17,18 @@ import com.zzh.noteflow.note.biz.domain.mapper.NoteCollectionDOMapper;
 import com.zzh.noteflow.note.biz.domain.mapper.NoteDOMapper;
 import com.zzh.noteflow.note.biz.domain.mapper.NoteLikeDOMapper;
 import com.zzh.noteflow.note.biz.domain.mapper.TopicDOMapper;
+import com.zzh.noteflow.note.biz.enums.NoteCollectLuaResultEnum;
+import com.zzh.noteflow.note.biz.enums.NoteLikeLuaResultEnum;
 import com.zzh.noteflow.note.biz.enums.NoteStatusEnum;
 import com.zzh.noteflow.note.biz.enums.NoteTypeEnum;
 import com.zzh.noteflow.note.biz.enums.NoteVisibleEnum;
 import com.zzh.noteflow.note.biz.enums.ResponseCodeEnum;
+import com.zzh.noteflow.note.biz.model.dto.FindNoteIsLikedAndCollectedReqDTO;
 import com.zzh.noteflow.note.biz.model.dto.FindPublishedNoteListReqDTO;
 import com.zzh.noteflow.note.biz.model.dto.PublishNoteReqDTO;
 import com.zzh.noteflow.note.biz.model.dto.UpdateNoteReqDTO;
 import com.zzh.noteflow.note.biz.model.dto.UpdateNoteVisibleOnlyMeReqDTO;
+import com.zzh.noteflow.note.biz.model.vo.FindNoteIsLikedAndCollectedRspVO;
 import com.zzh.noteflow.note.biz.model.vo.FindPublishedNoteListRspVO;
 import com.zzh.noteflow.note.biz.model.vo.NoteItemRspVO;
 import com.zzh.noteflow.note.biz.rpc.CountRpcService;
@@ -48,6 +52,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
+import org.springframework.data.redis.core.ZSetOperations;
 import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.messaging.Message;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
@@ -102,6 +107,9 @@ class NoteServiceImplTest {
     private ValueOperations<String, String> valueOperations;
 
     @Mock
+    private ZSetOperations<String, String> zSetOperations;
+
+    @Mock
     private ThreadPoolTaskExecutor threadPoolTaskExecutor;
 
     @Mock
@@ -152,6 +160,7 @@ class NoteServiceImplTest {
         ReflectionTestUtils.setField(noteService, "noteQueryService", noteQueryService);
 
         lenient().when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+        lenient().when(redisTemplate.opsForZSet()).thenReturn(zSetOperations);
         lenient().doAnswer(inv -> {
             Runnable task = inv.getArgument(0);
             task.run();
@@ -550,5 +559,29 @@ class NoteServiceImplTest {
         assertTrue(rsp.isSuccess());
         assertEquals(20, rsp.getData().getNotes().size());
         assertEquals(980L, rsp.getData().getNextCursor());
+    }
+
+    @Test
+    void isLikedAndCollectedData_whenZSetHits_shouldReturnTrueWithoutQueryingDb() {
+        Long userId = 104L;
+        Long noteId = 60001L;
+        LoginUserContextHolder.setUserId(userId);
+
+        when(redisTemplate.execute(any(RedisScript.class), eq(List.of(RedisKeyConstants.buildBloomUserNoteLikeListKey(userId))), eq(noteId)))
+                .thenReturn(NoteLikeLuaResultEnum.NOTE_LIKED.getCode());
+        when(redisTemplate.execute(any(RedisScript.class), eq(List.of(RedisKeyConstants.buildBloomUserNoteCollectListKey(userId))), eq(noteId)))
+                .thenReturn(NoteCollectLuaResultEnum.NOTE_COLLECTED.getCode());
+        when(zSetOperations.score(RedisKeyConstants.buildUserNoteLikeZSetKey(userId), noteId)).thenReturn(1735372800.0);
+        when(zSetOperations.score(RedisKeyConstants.buildUserNoteCollectZSetKey(userId), noteId)).thenReturn(1735372800.0);
+
+        Response<FindNoteIsLikedAndCollectedRspVO> rsp = noteService.isLikedAndCollectedData(
+                FindNoteIsLikedAndCollectedReqDTO.builder().noteId(noteId).build());
+
+        assertTrue(rsp.isSuccess());
+        assertEquals(Boolean.TRUE, rsp.getData().getIsLiked());
+        assertEquals(Boolean.TRUE, rsp.getData().getIsCollected());
+        // ZSet 命中后绝不穿透查询 MySQL
+        verify(noteLikeDOMapper, never()).selectCount(any());
+        verify(noteCollectionDOMapper, never()).selectCount(any());
     }
 }
