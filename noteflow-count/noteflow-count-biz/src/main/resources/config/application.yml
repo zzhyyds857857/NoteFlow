@@ -7,8 +7,6 @@ spring:
     active: dev # 默认激活 dev 本地开发环境
   lifecycle:
     timeout-per-shutdown-phase: 30s # 优雅停机宽限期
-storage:
-  type: aliyun # 对象存储类型
 
 # MyBatis Plus 配置
 mybatis-plus:
@@ -29,11 +27,6 @@ mybatis-plus:
       logic-delete-value: 1
       # 逻辑未删除值
       logic-not-delete-value: 0
-
-mq-consumer: # MQ 消费者
-  follow-unfollow: # 关注、取关
-    rate-limit: 5000 # 每秒限流阈值
-
 
 # ============ Actuator + Prometheus 指标暴露 ============
 management:
