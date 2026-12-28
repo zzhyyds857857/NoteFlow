@@ -8,10 +8,14 @@ import java.sql.*;
  * watch <sec> [step]    每 step 秒打印一次 t_note_like 行数，用于看消费追平曲线
  */
 public class DbStat {
-    static final String URL = "jdbc:mysql://192.168.100.128:3307/noteflow?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai";
+    static final String HOST = System.getenv().getOrDefault("MYSQL_HOST", "127.0.0.1");
+    static final String PORT = System.getenv().getOrDefault("MYSQL_PORT", "3306");
+    static final String USER = System.getenv().getOrDefault("MYSQL_USER", "root");
+    static final String PWD = System.getenv().getOrDefault("MYSQL_PASSWORD", "");
+    static final String URL = "jdbc:mysql://" + HOST + ":" + PORT + "/noteflow?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai";
 
     public static void main(String[] a) throws Exception {
-        try (Connection c = DriverManager.getConnection(URL, "root", "<REDACTED_MYSQL_PASSWORD>")) {
+        try (Connection c = DriverManager.getConnection(URL, USER, PWD)) {
             switch (a[0]) {
                 case "reset" -> {
                     try (Statement s = c.createStatement()) {

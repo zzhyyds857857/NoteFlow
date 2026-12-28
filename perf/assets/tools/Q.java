@@ -3,8 +3,12 @@ import java.sql.*;
 /** 简易 SQL 工具：SELECT 打印结果；其它语句执行并打印影响行数。用法：Q "SQL" */
 public class Q {
     public static void main(String[] a) throws Exception {
-        String url = "jdbc:mysql://192.168.100.128:3307/noteflow?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai";
-        try (Connection c = DriverManager.getConnection(url, "root", "<REDACTED_MYSQL_PASSWORD>");
+        String host = System.getenv().getOrDefault("MYSQL_HOST", "127.0.0.1");
+        String port = System.getenv().getOrDefault("MYSQL_PORT", "3306");
+        String user = System.getenv().getOrDefault("MYSQL_USER", "root");
+        String pwd = System.getenv().getOrDefault("MYSQL_PASSWORD", "");
+        String url = "jdbc:mysql://" + host + ":" + port + "/noteflow?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai";
+        try (Connection c = DriverManager.getConnection(url, user, pwd);
              Statement s = c.createStatement()) {
             String sql = a[0].trim();
             if (sql.toUpperCase().startsWith("SELECT")) {
