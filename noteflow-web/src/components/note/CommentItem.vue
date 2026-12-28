@@ -1,5 +1,5 @@
 <template>
-  <div class="flex gap-3">
+  <div class="flex items-start gap-3">
     <button
       type="button"
       class="shrink-0 mt-0.5 cursor-pointer"

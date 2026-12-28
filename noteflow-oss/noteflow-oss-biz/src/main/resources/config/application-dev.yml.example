@@ -1,0 +1,16 @@
+# 本地开发环境配置示例：请复制为同目录 application-dev.yml（已加入 .gitignore，切勿提交真实密钥）
+
+storage:
+  # 对象存储类型：minio（本地推荐）或 aliyun
+  type: minio
+
+  minio:
+    endpoint: http://127.0.0.1:9000
+    accessKey: <YOUR_MINIO_ACCESS_KEY>
+    secretKey: <YOUR_MINIO_SECRET_KEY>
+
+  aliyun-oss:
+    endpoint: oss-cn-shanghai.aliyuncs.com
+    accessKey: <YOUR_ALIYUN_ACCESS_KEY>
+    secretKey: <YOUR_ALIYUN_SECRET_KEY>
+    bucketName: noteflow

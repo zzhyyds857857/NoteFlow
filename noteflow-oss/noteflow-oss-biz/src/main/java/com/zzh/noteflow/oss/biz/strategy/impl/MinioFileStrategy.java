@@ -35,8 +35,10 @@ public class MinioFileStrategy implements FileStrategy {
 
         // 生成存储对象的名称（将 UUID 字符串中的 - 替换成空字符串）
         String key = UUID.randomUUID().toString().replace("-", "");
-        // 获取文件的后缀，如 .jpg
-        String suffix = originalFileName.substring(originalFileName.lastIndexOf("."));
+        // 获取文件的后缀，如 .jpg（兼容无扩展名文件）
+        String suffix = (originalFileName != null && originalFileName.contains("."))
+                ? originalFileName.substring(originalFileName.lastIndexOf("."))
+                : "";
 
         // 拼接上文件后缀，即为要存储的文件名
         String objectName = String.format("%s%s", key, suffix);

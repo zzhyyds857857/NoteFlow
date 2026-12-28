@@ -3,6 +3,7 @@ package com.zzh.noteflow.search.canal;
 import com.alibaba.otter.canal.client.CanalConnector;
 import com.alibaba.otter.canal.protocol.CanalEntry;
 import com.alibaba.otter.canal.protocol.Message;
+import com.alibaba.otter.canal.protocol.exception.CanalClientException;
 import com.zzh.framework.common.eumns.StatusEnum;
 import com.zzh.noteflow.search.domain.mapper.SelectMapper;
 import com.zzh.noteflow.search.enums.NoteStatusEnum;
@@ -163,6 +164,21 @@ class CanalScheduleTest {
         canalSchedule.run();
 
         verify(canalConnector).rollback(77L);
+        verify(canalConnector, never()).ack(anyLong());
+    }
+
+    @Test
+    void run_whenCanalClientDisconnected_shouldDisconnectAndReconnectWithSubscribe() {
+        when(canalProperties.getReconnectIntervalMs()).thenReturn(0L);
+        when(canalProperties.getSubscribe()).thenReturn("noteflow\\.t_note,noteflow\\.t_user");
+        when(canalConnector.getWithoutAck(100)).thenThrow(new CanalClientException("connection reset"));
+
+        canalSchedule.run();
+
+        verify(canalConnector).disconnect();
+        verify(canalConnector).connect();
+        verify(canalConnector).subscribe("noteflow\\.t_note,noteflow\\.t_user");
+        verify(canalConnector).rollback();
         verify(canalConnector, never()).ack(anyLong());
     }
 }

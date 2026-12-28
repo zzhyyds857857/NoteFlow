@@ -34,4 +34,26 @@
             #{noteId}
         </foreach>
     </select>
+
+    <select id="selectLikedNoteListByUserIdAndCursor" resultType="com.zzh.noteflow.note.biz.domain.dataobject.NoteCursorItemDO">
+        select
+            rel.id as cursor_id,
+            n.id, n.title, n.creator_id, n.is_top, n.type, n.img_uris, n.video_uri, n.visible
+        from t_note_like rel
+        inner join t_note n on rel.note_id = n.id
+        where rel.user_id = #{userId}
+          and rel.status = 1
+          and n.status = 1
+          and (
+            n.visible = 0
+            <if test="loginUserId != null">
+                or n.creator_id = #{loginUserId}
+            </if>
+          )
+        <if test="cursor != null">
+            <![CDATA[ and rel.id < #{cursor} ]]>
+        </if>
+        order by rel.id desc
+        limit 20
+    </select>
 </mapper>

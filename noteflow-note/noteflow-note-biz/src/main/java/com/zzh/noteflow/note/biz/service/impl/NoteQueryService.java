@@ -14,6 +14,7 @@ import com.zzh.noteflow.count.vo.FindNoteCountsByIdRspVO;
 import com.zzh.noteflow.note.biz.cache.NoteDetailCacheManager;
 import com.zzh.noteflow.note.biz.constant.RedisKeyConstants;
 import com.zzh.noteflow.note.biz.domain.dataobject.NoteCollectionDO;
+import com.zzh.noteflow.note.biz.domain.dataobject.NoteCursorItemDO;
 import com.zzh.noteflow.note.biz.domain.dataobject.NoteDO;
 import com.zzh.noteflow.note.biz.domain.dataobject.NoteLikeDO;
 import com.zzh.noteflow.note.biz.domain.mapper.NoteCollectionDOMapper;
@@ -335,6 +336,110 @@ public class NoteQueryService {
         }
 
         return Response.success(findPublishedNoteListRspVO);
+    }
+
+    /**
+     * 用户主页 - 查询收藏的笔记列表（游标分页，基于 t_note_collection.id 降序）
+     */
+    public Response<FindPublishedNoteListRspVO> findCollectedNoteList(FindPublishedNoteListReqDTO reqDTO) {
+        Long userId = reqDTO.getUserId();
+        Long cursor = reqDTO.getCursor();
+        Long loginUserId = LoginUserContextHolder.getUserId();
+
+        List<NoteCursorItemDO> rows = noteCollectionDOMapper.selectCollectedNoteListByUserIdAndCursor(userId, cursor, loginUserId);
+        return Response.success(buildCursorNoteListRsp(rows));
+    }
+
+    /**
+     * 用户主页 - 查询赞过的笔记列表（游标分页，基于 t_note_like.id 降序）
+     */
+    public Response<FindPublishedNoteListRspVO> findLikedNoteList(FindPublishedNoteListReqDTO reqDTO) {
+        Long userId = reqDTO.getUserId();
+        Long cursor = reqDTO.getCursor();
+        Long loginUserId = LoginUserContextHolder.getUserId();
+
+        List<NoteCursorItemDO> rows = noteLikeDOMapper.selectLikedNoteListByUserIdAndCursor(userId, cursor, loginUserId);
+        return Response.success(buildCursorNoteListRsp(rows));
+    }
+
+    /**
+     * 将收藏/赞过游标分页结果并行补齐多作者信息、笔记点赞量与当前登录用户点赞态
+     */
+    private FindPublishedNoteListRspVO buildCursorNoteListRsp(List<NoteCursorItemDO> rows) {
+        if (CollUtil.isEmpty(rows)) {
+            return FindPublishedNoteListRspVO.builder()
+                    .notes(Collections.emptyList())
+                    .nextCursor(null)
+                    .build();
+        }
+
+        List<NoteItemRspVO> noteVOS = rows.stream()
+                .map(row -> {
+                    String cover = StringUtils.isNotBlank(row.getImgUris())
+                            ? StringUtils.split(row.getImgUris(), ",")[0] : null;
+                    return NoteItemRspVO.builder()
+                            .noteId(row.getId())
+                            .type(row.getType())
+                            .creatorId(row.getCreatorId())
+                            .cover(cover)
+                            .videoUri(row.getVideoUri())
+                            .title(row.getTitle())
+                            .visible(row.getVisible())
+                            .isLiked(false)
+                            .likeTotal("0")
+                            .build();
+                })
+                .toList();
+
+        List<Long> creatorIds = rows.stream()
+                .map(NoteCursorItemDO::getCreatorId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        List<Long> noteIds = rows.stream()
+                .map(NoteCursorItemDO::getId)
+                .filter(Objects::nonNull)
+                .toList();
+
+        CompletableFuture<List<FindUserByIdRspVO>> usersFuture = CompletableFuture.supplyAsync(
+                () -> userRpcService.findByIds(creatorIds), threadPoolTaskExecutor);
+        CompletableFuture<List<FindNoteCountsByIdRspVO>> noteCountsFuture = CompletableFuture.supplyAsync(
+                () -> countRpcService.findByNoteIds(noteIds), threadPoolTaskExecutor);
+
+        CompletableFuture.allOf(usersFuture, noteCountsFuture).join();
+
+        try {
+            List<FindUserByIdRspVO> users = usersFuture.get();
+            if (CollUtil.isNotEmpty(users)) {
+                Map<Long, FindUserByIdRspVO> userMap = users.stream()
+                        .filter(u -> Objects.nonNull(u.getId()))
+                        .collect(Collectors.toMap(FindUserByIdRspVO::getId, u -> u, (a, b) -> a));
+                noteVOS.forEach(vo -> {
+                    FindUserByIdRspVO author = userMap.get(vo.getCreatorId());
+                    if (Objects.nonNull(author)) {
+                        vo.setAvatar(author.getAvatar());
+                        vo.setNickname(author.getNickName());
+                    }
+                });
+            }
+
+            setVOListLikeTotal(noteVOS, noteCountsFuture.get());
+        } catch (Exception e) {
+            log.error("## 收藏/赞过列表并行聚合用户与计数异常: ", e);
+        }
+
+        // 填充当前登录用户对本页笔记的点赞态
+        batchGetAndSetNoteIsLiked(noteVOS);
+
+        // 满一页（20 条）时才下发下一页游标，避免前端末页多发一次空请求
+        Long nextCursor = rows.size() >= 20
+                ? rows.stream().map(NoteCursorItemDO::getCursorId).filter(Objects::nonNull).min(Long::compareTo).orElse(null)
+                : null;
+
+        return FindPublishedNoteListRspVO.builder()
+                .notes(noteVOS)
+                .nextCursor(nextCursor)
+                .build();
     }
 
     /**

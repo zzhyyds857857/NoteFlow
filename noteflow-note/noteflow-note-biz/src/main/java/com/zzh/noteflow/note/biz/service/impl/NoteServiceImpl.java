@@ -91,4 +91,14 @@ public class NoteServiceImpl implements NoteService {
     public Response<FindPublishedNoteListRspVO> findPublishedNoteList(FindPublishedNoteListReqDTO findPublishedNoteListReqDTO) {
         return noteQueryService.findPublishedNoteList(findPublishedNoteListReqDTO);
     }
+
+    @Override
+    public Response<FindPublishedNoteListRspVO> findCollectedNoteList(FindPublishedNoteListReqDTO findPublishedNoteListReqDTO) {
+        return noteQueryService.findCollectedNoteList(findPublishedNoteListReqDTO);
+    }
+
+    @Override
+    public Response<FindPublishedNoteListRspVO> findLikedNoteList(FindPublishedNoteListReqDTO findPublishedNoteListReqDTO) {
+        return noteQueryService.findLikedNoteList(findPublishedNoteListReqDTO);
+    }
 }

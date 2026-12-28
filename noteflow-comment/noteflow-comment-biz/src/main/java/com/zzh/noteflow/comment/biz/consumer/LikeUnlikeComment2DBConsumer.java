@@ -21,6 +21,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.stereotype.Component;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -79,7 +80,7 @@ public class LikeUnlikeComment2DBConsumer {
                 
                 msgs.forEach(msg -> {
                     String tag = msg.getTags(); // Tag 标签
-                    String msgJson = new String(msg.getBody()); // 消息体 Json 字符串
+                    String msgJson = new String(msg.getBody(), StandardCharsets.UTF_8); // 消息体 Json 字符串
                     log.info("==> 【评论点赞、取消点赞】Consumer - Tag: {}, Received message: {}", tag, msgJson);
 
                     // Json 转 DTO

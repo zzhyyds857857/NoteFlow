@@ -603,6 +603,7 @@ async function handleToggleCollect() {
       await uncollectNote(noteId)
       toastStore.show('已取消收藏')
     }
+    noteModalStore.emitSync({ noteId, isCollected: nextCollected })
   } catch {
     isCollected.value = prevCollected
     collectCountText.value = prevCount

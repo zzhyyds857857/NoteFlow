@@ -1,0 +1,25 @@
+# 本地开发环境配置示例：请复制为同目录 application-dev.yml（已加入 .gitignore，切勿提交真实密钥）
+
+spring:
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://127.0.0.1:3306/noteflow?useUnicode=true&characterEncoding=UTF-8&autoReconnect=true&useSSL=false&zeroDateTimeBehavior=convertToNull&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
+    username: root
+    password: <YOUR_MYSQL_PASSWORD>
+
+# Elasticsearch 地址（host:port）与 IK 分词热更新词典路径（可选）
+elasticsearch:
+  address: 127.0.0.1:9200
+  hotUpdateExtDict: ""
+  hotUpdateExtStopwords: ""
+
+# Canal 增量同步配置（本地仅测试 ES 查询时可保持 enabled: false；联调 binlog 同步时改为 true）
+canal:
+  enabled: false
+  address: 127.0.0.1:11111
+  destination: example
+  username: ""
+  password: ""
+  subscribe: noteflow\.t_note,noteflow\.t_user
+  batchSize: 1000
+  reconnect-interval-ms: 3000

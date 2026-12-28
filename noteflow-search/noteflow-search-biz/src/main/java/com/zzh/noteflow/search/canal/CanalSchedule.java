@@ -3,6 +3,7 @@ package com.zzh.noteflow.search.canal;
 import com.alibaba.otter.canal.client.CanalConnector;
 import com.alibaba.otter.canal.protocol.CanalEntry;
 import com.alibaba.otter.canal.protocol.Message;
+import com.alibaba.otter.canal.protocol.exception.CanalClientException;
 
 
 import com.google.common.collect.Maps;
@@ -21,6 +22,7 @@ import org.elasticsearch.action.delete.DeleteRequest;
 import org.elasticsearch.action.index.IndexRequest;
 import org.elasticsearch.client.RequestOptions;
 import org.elasticsearch.client.RestHighLevelClient;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -36,6 +38,7 @@ import java.util.concurrent.TimeUnit;
  * @date 2023/10/23 16:09
  */
 @Component
+@ConditionalOnProperty(prefix = CanalProperties.PREFIX, name = "enabled", havingValue = "true")
 @Slf4j
 public class CanalSchedule implements Runnable {//实现 Runnable = 定义一个任务
 
@@ -74,10 +77,53 @@ public class CanalSchedule implements Runnable {//实现 Runnable = 定义一个
 
             // 对当前批次的消息进行 ack 确认，表示该批次的数据已经被成功消费
             canalConnector.ack(batchId);
+        } catch (CanalClientException e) {
+            log.error("Canal 连接或拉取异常，准备退避重连", e);
+            reconnectCanal();
         } catch (Exception e) {
             log.error("消费 Canal 批次数据异常", e);
             // 如果出现异常，需要进行数据回滚，以便重新消费这批次的数据
-            canalConnector.rollback(batchId);
+            if (batchId != -1) {
+                try {
+                    canalConnector.rollback(batchId);
+                } catch (Exception rollbackEx) {
+                    log.warn("Canal 回滚批次 {} 异常，准备退避重连: {}", batchId, rollbackEx.getMessage());
+                    reconnectCanal();
+                }
+            }
+        }
+    }
+
+    /**
+     * Canal 断线退避重连兜底：断开旧连接 -> 退避等待 -> 重新连接并恢复订阅与位点
+     */
+    void reconnectCanal() {
+        try {
+            canalConnector.disconnect();
+        } catch (Exception disconnectEx) {
+            log.debug("断开 Canal 旧连接时忽略异常: {}", disconnectEx.getMessage());
+        }
+
+        long backoffMs = canalProperties.getReconnectIntervalMs();
+        if (backoffMs > 0) {
+            sleepMillis(backoffMs);
+        }
+
+        try {
+            canalConnector.connect();
+            canalConnector.subscribe(canalProperties.getSubscribe());
+            canalConnector.rollback();
+            log.info("==> Canal 断线重连成功，已恢复订阅: {}", canalProperties.getSubscribe());
+        } catch (Exception reconnectEx) {
+            log.error("Canal 断线重连失败，将在下一次调度继续重试", reconnectEx);
+        }
+    }
+
+    void sleepMillis(long millis) {
+        try {
+            TimeUnit.MILLISECONDS.sleep(millis);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
     }
 

@@ -31,9 +31,9 @@ jobs:
       - name: Run Zero-Dependency Core Unit Tests
         run: >
           mvn -B test
-          -pl noteflow-framework/noteflow-spring-boot-starter-biz-context,noteflow-gateway,noteflow-auth,noteflow-kv/noteflow-kv-biz,noteflow-distributed-id-generator/noteflow-distributed-id-generator-biz,noteflow-user/noteflow-user-biz,noteflow-user-relation/noteflow-user-relation-biz,noteflow-count/noteflow-count-biz,noteflow-note/noteflow-note-biz,noteflow-data-align,noteflow-search/noteflow-search-biz,noteflow-comment/noteflow-comment-biz
+          -pl noteflow-framework/noteflow-spring-boot-starter-biz-context,noteflow-gateway,noteflow-auth,noteflow-oss/noteflow-oss-biz,noteflow-kv/noteflow-kv-biz,noteflow-distributed-id-generator/noteflow-distributed-id-generator-biz,noteflow-user/noteflow-user-biz,noteflow-user-relation/noteflow-user-relation-biz,noteflow-count/noteflow-count-biz,noteflow-note/noteflow-note-biz,noteflow-data-align,noteflow-search/noteflow-search-biz,noteflow-comment/noteflow-comment-biz
           -am
-          -Dtest="TraceIdContextTest,TraceIdGlobalFilterTest,RateLimiterConfigTest,AuthServiceImplTest,VerificationCodeServiceImplTest,NoteContentServiceImplTest,CommentContentServiceImplTest,SaveNoteContentConsumerTest,PropertyFactoryTest,UserCacheManagerTest,UserServiceImplTest,RelationServiceImplTest,UserCountServiceImplTest,CountFeignApiFallbackTest,CountNoteLikeConsumerTest,CountFansConsumerTest,CountBufferTriggerShutdownTest,NoteDetailCacheManagerTest,NoteObservabilityMetricsTest,LikeUnlikeNoteConsumerTest,NoteServiceImplTest,NoteLikeCountShardingXxlJobTest,FansCountShardingXxlJobTest,CanalScheduleTest,SearchNoteServiceImplTest,MqRetryJobTest,HeatCalculatorTest,CommentCacheManagerTest,CommentServiceImplTest,CommentChildQueryServiceTest,Comment2DBConsumerTest,DeleteCommentConsumerTest,CommentBufferTriggerShutdownTest"
+          -Dtest="TraceIdContextTest,TraceIdGlobalFilterTest,RateLimiterConfigTest,AuthServiceImplTest,VerificationCodeServiceImplTest,FileStrategyAndServiceTest,NoteContentServiceImplTest,CommentContentServiceImplTest,SaveNoteContentConsumerTest,PropertyFactoryTest,UserCacheManagerTest,UserServiceImplTest,RelationServiceImplTest,FollowUnfollowConsumerTest,UserCountServiceImplTest,CountFeignApiFallbackTest,CountNoteLikeConsumerTest,CountFansConsumerTest,CountBufferTriggerShutdownTest,NoteDetailCacheManagerTest,NoteObservabilityMetricsTest,LikeUnlikeNoteConsumerTest,CollectUnCollectNoteConsumerTest,NoteServiceImplTest,NoteLikeCountShardingXxlJobTest,FansCountShardingXxlJobTest,CanalScheduleTest,CanalClientTest,SearchNoteServiceImplTest,MqRetryJobTest,HeatCalculatorTest,CommentCacheManagerTest,CommentServiceImplTest,CommentChildQueryServiceTest,Comment2DBConsumerTest,DeleteCommentConsumerTest,CommentBufferTriggerShutdownTest"
           -Dsurefire.failIfNoSpecifiedTests=false
           -DfailIfNoTests=false
 
@@ -56,6 +56,9 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Run Vitest unit tests
+        run: npm run test
 
       - name: TypeScript typecheck
         run: npx vue-tsc --noEmit

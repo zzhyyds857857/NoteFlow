@@ -68,3 +68,4 @@ perf/
 2. **`*.jtl` 原始样本与重复生成的 JMeter 前端静态资源已从仓库移除**，保留 `reports/index.html` 与每轮 `statistics.json`（完整样本数、分位数、吞吐与错误率），如需完整交互式图表可用 `scripts/*.jmx` 重新生成。
 3. **恒定压力场景的“吞吐”受定时器限速**，不代表接口上限；只有 `cap-*` 和 `report-multi-*` 是不限速的。
 4. 两份 `docs/*.md` 里的路径写法是 `perf/...`，若整个 `perf` 目录改名，路径含义不变。
+5. `assets/tools/redis_clean.py` 与 `reset_like_state.py` 均通过环境变量 `REDIS_HOST`（默认 `127.0.0.1`）、`REDIS_PORT`（默认 `6379`）、`REDIS_PASSWORD`（默认空）读取连接参数，无明文密码。

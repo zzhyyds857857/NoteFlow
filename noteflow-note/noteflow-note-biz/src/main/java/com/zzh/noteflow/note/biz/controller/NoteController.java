@@ -100,4 +100,16 @@ public class NoteController {
     public Response<FindPublishedNoteListRspVO> findPublishedNoteList(@Validated @RequestBody FindPublishedNoteListReqDTO findPublishedNoteListReqDTO) {
         return noteService.findPublishedNoteList(findPublishedNoteListReqDTO);
     }
+
+    @PostMapping(value = "/collected/list")
+    @ApiOperationLog(description = "用户主页 - 收藏的笔记列表")
+    public Response<FindPublishedNoteListRspVO> findCollectedNoteList(@Validated @RequestBody FindPublishedNoteListReqDTO findPublishedNoteListReqDTO) {
+        return noteService.findCollectedNoteList(findPublishedNoteListReqDTO);
+    }
+
+    @PostMapping(value = "/liked/list")
+    @ApiOperationLog(description = "用户主页 - 赞过的笔记列表")
+    public Response<FindPublishedNoteListRspVO> findLikedNoteList(@Validated @RequestBody FindPublishedNoteListReqDTO findPublishedNoteListReqDTO) {
+        return noteService.findLikedNoteList(findPublishedNoteListReqDTO);
+    }
 }

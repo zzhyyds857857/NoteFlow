@@ -2,9 +2,12 @@
 
 注意：只删这三类前缀，不碰 note:detail:*（缓存实验用）和 SaToken 会话。
 """
+import os
 import socket
 
-HOST, PORT, PWD = "192.168.100.128", 6379, "<REDACTED_PASSWORD>"
+HOST = os.getenv("REDIS_HOST", "127.0.0.1")
+PORT = int(os.getenv("REDIS_PORT", "6379"))
+PWD = os.getenv("REDIS_PASSWORD", "")
 
 
 def enc(*args):
@@ -39,8 +42,9 @@ def read(sock):
 
 
 s = socket.create_connection((HOST, PORT), 5)
-s.sendall(enc("AUTH", PWD))
-read(s)
+if PWD:
+    s.sendall(enc("AUTH", PWD))
+    read(s)
 
 
 def cmd(*a):

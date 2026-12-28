@@ -22,6 +22,8 @@ import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.support.MessageBuilder;
 
+import java.nio.charset.StandardCharsets;
+
 /**
  * @author zzh
  * @description 笔记发布事务监听器（生产者端）
@@ -46,7 +48,7 @@ public class PublishNote2DBLocalTransactionListener implements RocketMQLocalTran
     @Override
     public RocketMQLocalTransactionState executeLocalTransaction(Message msg, Object arg) {
         // 1. 解析消息内容
-        String payload = new String((byte[]) msg.getPayload());
+        String payload = new String((byte[]) msg.getPayload(), StandardCharsets.UTF_8);
         log.info("## 事务消息: 开始执行本地事务：{}", payload);
 
         // 消息体 Json 转 DTO
@@ -138,7 +140,7 @@ public class PublishNote2DBLocalTransactionListener implements RocketMQLocalTran
     @Override
     public RocketMQLocalTransactionState checkLocalTransaction(Message msg) {
         // 1. 解析消息内容
-        String payload = new String((byte[]) msg.getPayload());
+        String payload = new String((byte[]) msg.getPayload(), StandardCharsets.UTF_8);
         log.info("## 事务消息: 开始事务回查：{}", payload);
 
         // 消息体 Json 转 DTO

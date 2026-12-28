@@ -16,10 +16,10 @@ import java.util.stream.Collectors;
 @Service
 @Slf4j
 public class ExtDictServiceImpl implements ExtDictService {
-    @Value("${elasticsearch.hotUpdateExtDict}")
+    @Value("${elasticsearch.hotUpdateExtDict:}")
     private String hotUpdateExtDict;
 
-    @Value("${elasticsearch.hotUpdateExtStopwords}")
+    @Value("${elasticsearch.hotUpdateExtStopwords:}")
     private String hotUpdateExtStopwords;
 
     @Override

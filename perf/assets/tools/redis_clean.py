@@ -1,5 +1,9 @@
+import os
 import socket
-HOST, PORT, PWD = "192.168.100.128", 6379, "<REDACTED_PASSWORD>"
+
+HOST = os.getenv("REDIS_HOST", "127.0.0.1")
+PORT = int(os.getenv("REDIS_PORT", "6379"))
+PWD = os.getenv("REDIS_PASSWORD", "")
 
 def enc(*args):
     out = b"*%d\r\n" % len(args)
@@ -26,7 +30,8 @@ def read(sock):
     return buf
 
 s = socket.create_connection((HOST, PORT), 5)
-s.sendall(enc("AUTH", PWD)); read(s)
+if PWD:
+    s.sendall(enc("AUTH", PWD)); read(s)
 s.sendall(enc("SCAN", "0", "MATCH", "note:detail:*", "COUNT", "1000")); r = read(s)
 keys, cursor = r[1], r[0]
 if keys:

@@ -2,6 +2,8 @@ package com.zzh.noteflow.user.relation.biz.consumer;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.google.common.util.concurrent.RateLimiter;
+import com.zzh.framework.biz.context.context.TraceIdContextHolder;
+import com.zzh.framework.common.constant.GlobalConstants;
 import com.zzh.framework.common.util.DateUtils;
 import com.zzh.framework.common.util.JsonUtils;
 import com.zzh.noteflow.user.relation.biz.constant.MQConstants;
@@ -14,8 +16,11 @@ import com.zzh.noteflow.user.relation.biz.enums.FollowUnfollowTypeEnum;
 import com.zzh.noteflow.user.relation.biz.model.dto.CountFollowUnfollowMqDTO;
 import com.zzh.noteflow.user.relation.biz.model.dto.FollowUserMqDTO;
 import com.zzh.noteflow.user.relation.biz.model.dto.UnfollowUserMqDTO;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.rocketmq.client.producer.SendCallback;
 import org.apache.rocketmq.client.producer.SendResult;
 import org.apache.rocketmq.common.message.Message;
@@ -24,6 +29,7 @@ import org.apache.rocketmq.spring.annotation.RocketMQMessageListener;
 import org.apache.rocketmq.spring.core.RocketMQListener;
 
 import org.apache.rocketmq.spring.core.RocketMQTemplate;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
@@ -32,6 +38,7 @@ import org.springframework.scripting.support.ResourceScriptSource;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.Objects;
@@ -62,24 +69,36 @@ public class FollowUnfollowConsumer implements RocketMQListener<Message> {
     @Resource
     private RocketMQTemplate rocketMQTemplate;
 
+    @Autowired(required = false)
+    private MeterRegistry meterRegistry;
+
 
     @Override
     public void onMessage(Message message) {
-        // 流量削峰：通过获取令牌，如果没有令牌可用，将阻塞，直到获得
-        rateLimiter.acquire();
-        // 消息体
-        String bodyJsonStr = new String(message.getBody());
-        // 标签
-        String tags = message.getTags();
+        String traceId = Objects.nonNull(message) ? message.getUserProperty(GlobalConstants.TRACE_ID_HEADER) : null;
+        TraceIdContextHolder.runWithTraceId(traceId, () -> {
+            Timer.Sample sample = meterRegistry != null ? Timer.start(meterRegistry) : null;
+            try {
+                // 流量削峰：通过获取令牌，如果没有令牌可用，将阻塞，直到获得
+                rateLimiter.acquire();
+                // 消息体
+                String bodyJsonStr = new String(message.getBody(), StandardCharsets.UTF_8);
+                // 标签
+                String tags = message.getTags();
 
-        log.info("==> FollowUnfollowConsumer 消费了消息 {}, tags: {}", bodyJsonStr, tags);
+                log.info("==> FollowUnfollowConsumer 消费了消息 {}, tags: {}", bodyJsonStr, tags);
 
-        if(Objects.equals(tags, MQConstants.TAG_FOLLOW)){
-            handleFollowTagMessage(bodyJsonStr);
-        }
-        else if(Objects.equals(tags, MQConstants.TAG_UNFOLLOW)){
-            handleUnfollowTagMessage(bodyJsonStr);
-        }
+                if (Objects.equals(tags, MQConstants.TAG_FOLLOW)) {
+                    handleFollowTagMessage(bodyJsonStr);
+                } else if (Objects.equals(tags, MQConstants.TAG_UNFOLLOW)) {
+                    handleUnfollowTagMessage(bodyJsonStr);
+                }
+                recordConsumeMetrics("success", sample);
+            } catch (Exception e) {
+                recordConsumeMetrics("fail", sample);
+                throw e;
+            }
+        });
     }
 
 
@@ -120,7 +139,7 @@ public class FollowUnfollowConsumer implements RocketMQListener<Message> {
                             .createTime(createTime)
                             .build());
                 }
-                return true;
+                return count > 0;
             } catch (Exception ex) {
                 status.setRollbackOnly(); // 标记事务为回滚
                 log.error("", ex);
@@ -130,7 +149,7 @@ public class FollowUnfollowConsumer implements RocketMQListener<Message> {
 
         log.info("## 数据库添加记录结果：{}", isSuccess);
         // 若数据库操作成功，更新 Redis 中被关注用户的 ZSet 粉丝列表
-        if(isSuccess){
+        if (isSuccess) {
             // Lua 脚本
             DefaultRedisScript<Long> script = new DefaultRedisScript<>();
             script.setScriptSource(new ResourceScriptSource(new ClassPathResource("/lua/follow_check_and_update_fans_zset.lua")));
@@ -159,11 +178,10 @@ public class FollowUnfollowConsumer implements RocketMQListener<Message> {
         UnfollowUserMqDTO unfollowUserMqDTO = JsonUtils.parseObject(bodyJsonStr, UnfollowUserMqDTO.class);
 
         // 判空
-        if(Objects.isNull(unfollowUserMqDTO)) return;
+        if (Objects.isNull(unfollowUserMqDTO)) return;
 
         Long userId = unfollowUserMqDTO.getUserId();
         Long unfollowUserId = unfollowUserMqDTO.getUnfollowUserId();
-        LocalDateTime createTime = unfollowUserMqDTO.getCreateTime();
 
         // 编程式提交事务
         boolean isSuccess = Boolean.TRUE.equals(transactionTemplate.execute(status -> {
@@ -181,6 +199,7 @@ public class FollowUnfollowConsumer implements RocketMQListener<Message> {
                             .eq(FansDO::getUserId, unfollowUserId)
                             .eq(FansDO::getFansUserId, userId));
                 }
+                return count > 0;
             } catch (Exception ex) {
                 status.setRollbackOnly(); // 标记事务为回滚
                 log.error("", ex);
@@ -188,18 +207,31 @@ public class FollowUnfollowConsumer implements RocketMQListener<Message> {
             return false;
         }));
 
-        // 若数据库删除成功，更新 Redis，将自己从被取注用户的 ZSet 粉丝列表删除
+        // 若数据库删除成功，更新 Redis，将自己从被取关用户的 ZSet 粉丝列表删除，并通知计数服务扣减关注/粉丝数
         if (isSuccess) {
             // 被取关用户的粉丝列表 Redis Key
             String fansRedisKey = RedisKeyConstants.buildUserFansKey(unfollowUserId);
             // 删除指定粉丝
             redisTemplate.opsForZSet().remove(fansRedisKey, userId);
+
+            CountFollowUnfollowMqDTO countFollowUnfollowMqDTO = CountFollowUnfollowMqDTO.builder()
+                    .userId(userId)
+                    .targetUserId(unfollowUserId)
+                    .type(FollowUnfollowTypeEnum.UNFOLLOW.getCode())
+                    .build();
+
+            sendMQ(countFollowUnfollowMqDTO);
         }
     }
 
 
     private void sendMQ(CountFollowUnfollowMqDTO countFollowUnfollowMqDTO) {
-        org.springframework.messaging.Message<String> message = MessageBuilder.withPayload(JsonUtils.toJsonString(countFollowUnfollowMqDTO)).build();
+        MessageBuilder<String> builder = MessageBuilder.withPayload(JsonUtils.toJsonString(countFollowUnfollowMqDTO));
+        String traceId = TraceIdContextHolder.getTraceId();
+        if (StringUtils.isNotBlank(traceId)) {
+            builder.setHeader(GlobalConstants.TRACE_ID_HEADER, traceId);
+        }
+        org.springframework.messaging.Message<String> message = builder.build();
 
         // 异步发送 MQ 消息
         rocketMQTemplate.asyncSend(MQConstants.TOPIC_COUNT_FOLLOWING, message, new SendCallback() {
@@ -227,5 +259,19 @@ public class FollowUnfollowConsumer implements RocketMQListener<Message> {
                 log.error("==> 【计数服务：粉丝数】MQ 发送异常: ", throwable);
             }
         });
+    }
+
+    private void recordConsumeMetrics(String result, Timer.Sample sample) {
+        if (meterRegistry == null) {
+            return;
+        }
+        meterRegistry.counter("noteflow_mq_consume_messages_total",
+                "topic", MQConstants.TOPIC_FOLLOW_OR_UNFOLLOW,
+                "result", result).increment();
+        if (sample != null) {
+            sample.stop(meterRegistry.timer("noteflow_mq_consume_duration",
+                    "topic", MQConstants.TOPIC_FOLLOW_OR_UNFOLLOW,
+                    "result", result));
+        }
     }
 }

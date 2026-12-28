@@ -8,6 +8,7 @@ export interface NoteSyncPatch {
   deleted?: boolean
   likeDelta?: number
   isLiked?: boolean
+  isCollected?: boolean
   visible?: NoteVisible
 }
 

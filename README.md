@@ -18,6 +18,16 @@
 
 ---
 
+## 界面实机预览（`noteflow-web`）
+
+> 奶油黑咖（Warm Neutrals / Espresso）设计语言，以下截图均采集自 `1440×900` 联机真机环境（经网关 `8000` 对接全量后端微服务）：
+
+| 发现流与多维筛选 | 双栏笔记详情与二级评论 | 个人主页三 Tab（笔记 / 收藏 / 赞过） |
+|---|---|---|
+| ![发现页](docs/images/discover.png) | ![笔记详情弹窗](docs/images/note-detail.png) | ![个人主页三 Tab](docs/images/profile-tabs.png) |
+
+---
+
 ## 系统架构
 
 ```mermaid
@@ -64,31 +74,32 @@ flowchart LR
 ### 4. 消息补偿高可用、网关分级限流与增量搜索
 - **评论可靠投递**：异步发 MQ 失败先走 Spring Retry，仍失败写入 `t_mq_send_fail`；`MqRetryJob` 通过 **Redis 分布式锁**防止多实例重复扫表，单条记录重试达上限（默认 5 次）转死信状态并告警，配合消费端 `INSERT IGNORE` 实现幂等落库。
 - **网关分级限流**：`noteflow-gateway` 基于 Spring Cloud Gateway 原生 Redis + Lua `RequestRateLimiter`（已登录按 `userId`、未登录按客户端 IP），按业务特征分级限流（`auth` 5/s、`note`/`search` 50/s、其余 20/s），并由 `RateLimitResponseFilter` 统一包装 429 JSON 响应。
-- **搜索同步**：`noteflow-search` 的 `CanalSchedule` 消费 MySQL binlog 实时同步 Elasticsearch 笔记/用户索引。
+- **搜索同步与断线容错**：`noteflow-search` 支持 `canal.enabled`（默认 `false`）条件装配与启动地址防御校验，`CanalSchedule` 区分连接异常与业务异常，断线自动退避重连恢复订阅与位点。
 
 ### 5. 全链路可观测性、韧性治理与领域分层
 - **全链路 TraceId 透传**：`noteflow-gateway`（`TraceIdGlobalFilter`）生成/复用 `X-Trace-Id` 并回写响应头 → Servlet 过滤器写入 `MDC` 与 `TransmittableThreadLocal` → `FeignRequestInterceptor` 透传下游 → `MdcTaskDecorator` 透传至 `CompletableFuture` 与自定义异步线程池 → RocketMQ 生产/消费端经消息头透传，全仓 `logback-spring.xml` 统一输出 `[%X{traceId:-}]`。
-- **Actuator + Prometheus 核心业务指标**（覆盖 `gateway` / `note` / `user` / `comment` / `count` 五大核心服务，暴露 `/actuator/health`、`/actuator/info`、`/actuator/prometheus`）：
+- **Actuator + Prometheus 核心业务指标**（覆盖 `gateway` / `user` / `note` / `user-relation` / `count` / `comment` 六大核心服务，暴露 `/actuator/health`、`/actuator/info`、`/actuator/prometheus`）：
 
 | 指标名称 | 所属服务 | 观测维度 |
 |---|---|---|
 | `noteflow_note_detail_cache_requests_total{layer}` | `noteflow-note` | 笔记详情分层命中（`l1` / `l2` / `db` / `null_hit`） |
 | `cache_*`（`noteflow_note_detail_local` / `noteflow_user_*_local` / `noteflow_comment_detail_local`） | `note` / `user` / `comment` | Caffeine 本地缓存命中、未命中、淘汰率 |
 | `noteflow_threadpool_{active,pool_size,queue_size,queue_remaining}{pool}` | `noteflow-note` | `noteDetailExecutor` 与 `taskExecutor` 活跃度与队列积压 |
-| `noteflow_mq_consume_messages_total` / `noteflow_mq_consume_duration` | `note` / `comment` / `count` | 点赞落库、评论入库、点赞计数聚合 MQ 消费速率与耗时 |
+| `noteflow_mq_consume_messages_total` / `noteflow_mq_consume_duration` | `note` / `user-relation` / `comment` / `count` | 点赞/收藏落库、关注/取关落库、评论入库、点赞计数聚合 MQ 消费速率与耗时 |
 | `noteflow_mq_retry_result_total` / `noteflow_mq_retry_{pending,dead_letter}_gauge` | `noteflow-comment` | 评论失败表补偿重试结果与待重试/死信积压量 |
 
 - **超时、降级与领域分层**：核心调用方统一配置 OpenFeign 连接/读超时（`2s/3s`）并打通 `CountFeignApiFallback` 弱依赖降级（强依赖保持快速失败）；`NoteServiceImpl` 与 `CommentServiceImpl` 按命令/查询/互动（点赞）拆分为薄门面 + 高内聚领域服务（其中评论查询进一步细拆为 `CommentOneLevelQueryService`、`CommentChildQueryService` 与 `CommentCacheSyncService`），`UserCacheManager` / `CommentCacheManager` / `NoteDetailCacheManager` 独立组件化；`bootstrap.yml` 默认指向 `127.0.0.1`、`leaf.properties` 与业务配置全面支持环境变量与本地 `*-dev` 覆写脱敏。
-- **Phase 2 联机实证验收闭环**：已完成全链路真机联调留证——① [`scripts/e2e/smoke_test.py`](scripts/e2e/smoke_test.py) 5 大回归场景全部通过；② 4 大业务服务 `/actuator/prometheus` 实测采集到真实非零 `noteflow_*` 与 `cache_*` 指标；③ 同一 `X-Trace-Id` 在 Gateway → Note 异步线程池 → User 下游 Feign → RocketMQ 消费端四端日志完整串联；④ 临时停掉 `noteflow-count` 验证 `CountFeignApiFallback` 触发、用户主页与笔记列表计数降级为 `0` 且主流程 HTTP 200 不报错；⑤ 前端 `noteflow-web` 作者主页私密笔记角标与详情设为“仅自己可见”无刷新实时同步验收通过。
+- **Phase 2 & Phase 3 联机实证验收闭环**：已完成全链路真机联调留证——① [`scripts/e2e/smoke_test.py`](scripts/e2e/smoke_test.py) 核心回归场景全部通过；② 六大业务服务 `/actuator/prometheus` 实测采集到真实非零 `noteflow_*` 与 `cache_*` 指标（含 `CollectUnCollectTopic` 与 `FollowUnfollowTopic` 消费指标）；③ 同一 `X-Trace-Id` 在 Gateway → 异步线程池 → Feign → RocketMQ 消费端四端串联；④ 临时停掉 `noteflow-count` 验证 `CountFeignApiFallback` 降级为 `0` 且主流程 HTTP 200；⑤ `noteflow-search` 默认 `canal.enabled=false` 零配置容错启动通过；⑥ 前端 `noteflow-web` 发现页筛选浮层、双栏详情评论区、个人主页「笔记 / 收藏 / 赞过」三 Tab 游标分页与私密角标实时同步全部真机验收通过。
 
 ---
 
-## 压测证据与排查文档
+## 架构决策、压测证据与排查文档
 
-全部压测脚本、造数工具、25 轮 `statistics.json` 与深度分析报告位于 `perf/` 目录：
+全部架构决策记录（ADR）、压测脚本、造数工具、25 轮 `statistics.json` 与深度分析报告位于 `docs/` 与 `perf/` 目录：
 
 | 文档 / 入口 | 内容说明 |
 |---|---|
+| [docs/ARCHITECTURE_DECISIONS.md](docs/ARCHITECTURE_DECISIONS.md) | 7 项核心架构设计决策（ADR）：两级缓存防击穿、Bloom 证伪、死锁与终态一致、BufferTrigger 停机刷盘与对账、失败表补偿、Canal 容错与游标分页 |
 | [perf/docs/01-cache-and-parallel.md](perf/docs/01-cache-and-parallel.md) | 两级缓存三组对照（A/B/C）、串行 vs 并行查询、日志与线程池瓶颈定位 |
 | [perf/docs/02-like.md](perf/docs/02-like.md) | Bloom vs Roaring 实测证伪、同步 vs 异步、死锁消除、`pullInterval` 调优、终态修复与双组实机复测 |
 | [perf/reports/index.html](perf/reports/index.html) | 25 轮 JMeter 压测汇总页与原始 `statistics.json` 索引 |
@@ -122,7 +133,7 @@ flowchart LR
 ### 1. 初始化数据库与中间件
 - 中间件：MySQL 8（业务库 `noteflow` + Leaf 号段库 `leaf`）、Redis（需 RedisBloom 模块）、RocketMQ、Nacos（命名空间 `noteflow`）、Cassandra、Elasticsearch（搜索按需）、XXL-JOB（对账按需）。
 - 导入表结构：全新环境执行 [`sql/schema.sql`](sql/schema.sql)（18 张核心业务表）与 [`sql/leaf_schema.sql`](sql/leaf_schema.sql)（`leaf.leaf_alloc` 分布式号段表）；存量库升级执行 [`sql/migrations/`](sql/migrations/)。
-- 环境配置：各服务敏感配置放在未入库的 `application-dev.yml`（及按需创建的 `bootstrap-dev.yml`），公共配置默认指向 `127.0.0.1`，支持环境变量覆盖：`NACOS_SERVER_ADDR`、`SENTINEL_DASHBOARD`、`REDIS_HOST`、`REDIS_PORT`、`REDIS_PASSWORD`。
+- 环境配置：各服务敏感配置放在未入库的 `application-dev.yml`（及按需创建的 `bootstrap-dev.yml`；`noteflow-search` 与 `noteflow-oss` 提供 `application-dev.yml.example` 示例），公共配置默认指向 `127.0.0.1`，支持环境变量覆盖：`NACOS_SERVER_ADDR`、`SENTINEL_DASHBOARD`、`REDIS_HOST`、`REDIS_PORT`、`REDIS_PASSWORD`、`ELASTICSEARCH_ADDRESS`、`CANAL_ENABLED`。
 
 ### 2. 编译与核心单元测试（零外部中间件依赖）
 
@@ -130,9 +141,9 @@ flowchart LR
 # 全仓编译
 mvn clean install -DskipTests
 
-# 运行全部 33 个核心单元测试（90 用例：全链路 TraceId、网关限流、认证与验证码、Cassandra KV 与 UTF-8 消费、Leaf 配置脱敏、缓存与指标埋点、Feign 降级、笔记可见范围双向切换、BufferTrigger 聚合与优雅停机刷盘、Canal/ES 增量搜索、XXL-JOB 分片对账、一/二级评论查询与失败表补偿熔断）
-mvn test -pl noteflow-framework/noteflow-spring-boot-starter-biz-context,noteflow-gateway,noteflow-auth,noteflow-kv/noteflow-kv-biz,noteflow-distributed-id-generator/noteflow-distributed-id-generator-biz,noteflow-user/noteflow-user-biz,noteflow-user-relation/noteflow-user-relation-biz,noteflow-count/noteflow-count-biz,noteflow-note/noteflow-note-biz,noteflow-data-align,noteflow-search/noteflow-search-biz,noteflow-comment/noteflow-comment-biz -am \
-  -Dtest="TraceIdContextTest,TraceIdGlobalFilterTest,RateLimiterConfigTest,AuthServiceImplTest,VerificationCodeServiceImplTest,NoteContentServiceImplTest,CommentContentServiceImplTest,SaveNoteContentConsumerTest,PropertyFactoryTest,UserCacheManagerTest,UserServiceImplTest,RelationServiceImplTest,UserCountServiceImplTest,CountFeignApiFallbackTest,CountNoteLikeConsumerTest,CountFansConsumerTest,CountBufferTriggerShutdownTest,NoteDetailCacheManagerTest,NoteObservabilityMetricsTest,LikeUnlikeNoteConsumerTest,NoteServiceImplTest,NoteLikeCountShardingXxlJobTest,FansCountShardingXxlJobTest,CanalScheduleTest,SearchNoteServiceImplTest,MqRetryJobTest,HeatCalculatorTest,CommentCacheManagerTest,CommentServiceImplTest,CommentChildQueryServiceTest,Comment2DBConsumerTest,DeleteCommentConsumerTest,CommentBufferTriggerShutdownTest" \
+# 运行全部 37 个后端核心单元测试（103 用例，覆盖全仓全部业务模块，同步接入 .github/workflows/ci.yml）
+mvn test -pl noteflow-framework/noteflow-spring-boot-starter-biz-context,noteflow-gateway,noteflow-auth,noteflow-oss/noteflow-oss-biz,noteflow-kv/noteflow-kv-biz,noteflow-distributed-id-generator/noteflow-distributed-id-generator-biz,noteflow-user/noteflow-user-biz,noteflow-user-relation/noteflow-user-relation-biz,noteflow-count/noteflow-count-biz,noteflow-note/noteflow-note-biz,noteflow-data-align,noteflow-search/noteflow-search-biz,noteflow-comment/noteflow-comment-biz -am \
+  -Dtest="TraceIdContextTest,TraceIdGlobalFilterTest,RateLimiterConfigTest,AuthServiceImplTest,VerificationCodeServiceImplTest,FileStrategyAndServiceTest,NoteContentServiceImplTest,CommentContentServiceImplTest,SaveNoteContentConsumerTest,PropertyFactoryTest,UserCacheManagerTest,UserServiceImplTest,RelationServiceImplTest,FollowUnfollowConsumerTest,UserCountServiceImplTest,CountFeignApiFallbackTest,CountNoteLikeConsumerTest,CountFansConsumerTest,CountBufferTriggerShutdownTest,NoteDetailCacheManagerTest,NoteObservabilityMetricsTest,LikeUnlikeNoteConsumerTest,CollectUnCollectNoteConsumerTest,NoteServiceImplTest,NoteLikeCountShardingXxlJobTest,FansCountShardingXxlJobTest,CanalScheduleTest,CanalClientTest,SearchNoteServiceImplTest,MqRetryJobTest,HeatCalculatorTest,CommentCacheManagerTest,CommentServiceImplTest,CommentChildQueryServiceTest,Comment2DBConsumerTest,DeleteCommentConsumerTest,CommentBufferTriggerShutdownTest" \
   -Dsurefire.failIfNoSpecifiedTests=false -DfailIfNoTests=false
 ```
 
@@ -165,7 +176,8 @@ cd noteflow-web
 npm install
 npm run dev          # 启动本地开发服务器 (http://localhost:5173)
 
-# 类型检查与生产构建
+# 单元测试、类型检查与生产构建
+npm run test
 npx vue-tsc --noEmit
 npm run build
 ```

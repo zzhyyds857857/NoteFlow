@@ -155,7 +155,8 @@ CREATE TABLE `t_note_collection` (
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `status` tinyint NOT NULL DEFAULT '0' COMMENT '收藏状态(0：取消收藏 1：收藏)',
   PRIMARY KEY (`id`) USING BTREE,
-  UNIQUE KEY `uk_user_id_note_id` (`user_id`,`note_id`)
+  UNIQUE KEY `uk_user_id_note_id` (`user_id`,`note_id`),
+  KEY `idx_user_status_id` (`user_id`,`status`,`id`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='笔记收藏表';
 
 -- ----------------------------
@@ -183,7 +184,8 @@ CREATE TABLE `t_note_like` (
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `status` tinyint NOT NULL DEFAULT '0' COMMENT '点赞状态(0：取消点赞 1：点赞)',
   PRIMARY KEY (`id`) USING BTREE,
-  UNIQUE KEY `uk_user_id_note_id` (`user_id`,`note_id`)
+  UNIQUE KEY `uk_user_id_note_id` (`user_id`,`note_id`),
+  KEY `idx_user_status_id` (`user_id`,`status`,`id`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='笔记点赞表';
 
 -- ----------------------------

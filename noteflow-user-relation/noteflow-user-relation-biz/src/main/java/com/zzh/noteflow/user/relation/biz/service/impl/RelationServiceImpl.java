@@ -5,6 +5,8 @@ import cn.hutool.core.util.RandomUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.zzh.framework.biz.context.context.LoginUserContextHolder;
+import com.zzh.framework.biz.context.context.TraceIdContextHolder;
+import com.zzh.framework.common.constant.GlobalConstants;
 import com.zzh.framework.common.exception.BizException;
 import com.zzh.framework.common.response.PageResponse;
 import com.zzh.framework.common.response.Response;
@@ -28,6 +30,7 @@ import com.zzh.noteflow.user.relation.biz.rpc.UserRpcService;
 import com.zzh.noteflow.user.relation.biz.service.RelationService;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.rocketmq.client.producer.SendCallback;
 import org.apache.rocketmq.client.producer.SendResult;
 import org.apache.rocketmq.spring.core.RocketMQTemplate;
@@ -152,9 +155,8 @@ public class RelationServiceImpl implements RelationService {
                 .createTime(now)
                 .build();
 
-        // 构建消息对象，并将 DTO 转成 Json 字符串设置到消息体中
-        Message<String> message = MessageBuilder.withPayload(JsonUtils.toJsonString(followUserMqDTO))
-                .build();
+        // 构建消息对象，并将 DTO 转成 Json 字符串设置到消息体中（透传 X-Trace-Id）
+        Message<String> message = buildTracedMqMessage(followUserMqDTO);
 
         // 通过冒号连接, 可让 MQ 发送给主题 Topic 时，携带上标签 Tag
         String destination = MQConstants.TOPIC_FOLLOW_OR_UNFOLLOW + ":" + MQConstants.TAG_FOLLOW;
@@ -163,8 +165,8 @@ public class RelationServiceImpl implements RelationService {
 
         String hashKey = String.valueOf(userId);
 
-        // 异步发送 MQ 消息，提升接口响应速度
-        rocketMQTemplate.asyncSend(destination, message, new SendCallback() {
+        // 按 userId 顺序发送 MQ 消息，与消费端 ORDERLY 模式保持一致，防止同一用户关注/取关乱序
+        rocketMQTemplate.asyncSendOrderly(destination, message, hashKey, new SendCallback() {
             @Override
             public void onSuccess(SendResult sendResult) {
                 log.info("==> MQ 发送成功，SendResult: {}", sendResult);
@@ -262,9 +264,8 @@ public class RelationServiceImpl implements RelationService {
                 .createTime(LocalDateTime.now())
                 .build();
 
-        // 构建消息对象，并将 DTO 转成 Json 字符串设置到消息体中
-        Message<String> message = MessageBuilder.withPayload(JsonUtils.toJsonString(unfollowUserMqDTO))
-                .build();
+        // 构建消息对象，并将 DTO 转成 Json 字符串设置到消息体中（透传 X-Trace-Id）
+        Message<String> message = buildTracedMqMessage(unfollowUserMqDTO);
 
         // 通过冒号连接, 可让 MQ 发送给主题 Topic 时，携带上标签 Tag
         String destination = MQConstants.TOPIC_FOLLOW_OR_UNFOLLOW + ":" + MQConstants.TAG_UNFOLLOW;
@@ -273,8 +274,8 @@ public class RelationServiceImpl implements RelationService {
 
         String hashKey = String.valueOf(userId);
 
-        // 异步发送 MQ 消息，提升接口响应速度
-        rocketMQTemplate.asyncSend(destination, message, new SendCallback() {
+        // 按 userId 顺序发送 MQ 消息，与消费端 ORDERLY 模式保持一致，防止同一用户关注/取关乱序
+        rocketMQTemplate.asyncSendOrderly(destination, message, hashKey, new SendCallback() {
             @Override
             public void onSuccess(SendResult sendResult) {
                 log.info("==> MQ 发送成功，SendResult: {}", sendResult);
@@ -646,5 +647,15 @@ public class RelationServiceImpl implements RelationService {
         }
         luaArgs[argsLength - 1] = expireSeconds; // 最后一个参数是 ZSet 的过期时间
         return luaArgs;
+    }
+
+    /** 构建携带当前链路 X-Trace-Id 的 MQ 消息 */
+    private Message<String> buildTracedMqMessage(Object payload) {
+        MessageBuilder<String> builder = MessageBuilder.withPayload(JsonUtils.toJsonString(payload));
+        String traceId = TraceIdContextHolder.getTraceId();
+        if (StringUtils.isNotBlank(traceId)) {
+            builder.setHeader(GlobalConstants.TRACE_ID_HEADER, traceId);
+        }
+        return builder.build();
     }
 }

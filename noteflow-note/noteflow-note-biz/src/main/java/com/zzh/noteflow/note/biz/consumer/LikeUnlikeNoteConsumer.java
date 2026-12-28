@@ -41,6 +41,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.stereotype.Component;
 
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.List;
@@ -139,7 +140,7 @@ public class LikeUnlikeNoteConsumer  {
                     // 消息体 Json 字符串转 DTO
                     List<LikeUnlikeNoteMqDTO> likeUnlikeNoteMqDTOS = Lists.newArrayList();
                     msgs.forEach(msg -> {
-                        String msgJson = new String(msg.getBody());
+                        String msgJson = new String(msg.getBody(), StandardCharsets.UTF_8);
                         log.info("==> Consumer - Received message: {}", msgJson);
                         likeUnlikeNoteMqDTOS.add(JsonUtils.parseObject(msgJson, LikeUnlikeNoteMqDTO.class));
                     });

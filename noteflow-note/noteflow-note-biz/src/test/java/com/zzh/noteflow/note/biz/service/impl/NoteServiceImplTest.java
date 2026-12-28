@@ -11,8 +11,11 @@ import com.zzh.framework.common.util.JsonUtils;
 import com.zzh.noteflow.count.vo.FindNoteCountsByIdRspVO;
 import com.zzh.noteflow.note.biz.constant.MQConstants;
 import com.zzh.noteflow.note.biz.constant.RedisKeyConstants;
+import com.zzh.noteflow.note.biz.domain.dataobject.NoteCursorItemDO;
 import com.zzh.noteflow.note.biz.domain.dataobject.NoteDO;
+import com.zzh.noteflow.note.biz.domain.mapper.NoteCollectionDOMapper;
 import com.zzh.noteflow.note.biz.domain.mapper.NoteDOMapper;
+import com.zzh.noteflow.note.biz.domain.mapper.NoteLikeDOMapper;
 import com.zzh.noteflow.note.biz.domain.mapper.TopicDOMapper;
 import com.zzh.noteflow.note.biz.enums.NoteStatusEnum;
 import com.zzh.noteflow.note.biz.enums.NoteTypeEnum;
@@ -81,6 +84,12 @@ class NoteServiceImplTest {
     private NoteDOMapper noteDOMapper;
 
     @Mock
+    private NoteCollectionDOMapper noteCollectionDOMapper;
+
+    @Mock
+    private NoteLikeDOMapper noteLikeDOMapper;
+
+    @Mock
     private UserRpcService userRpcService;
 
     @Mock
@@ -130,6 +139,8 @@ class NoteServiceImplTest {
 
         noteQueryService = new NoteQueryService();
         ReflectionTestUtils.setField(noteQueryService, "noteDOMapper", noteDOMapper);
+        ReflectionTestUtils.setField(noteQueryService, "noteCollectionDOMapper", noteCollectionDOMapper);
+        ReflectionTestUtils.setField(noteQueryService, "noteLikeDOMapper", noteLikeDOMapper);
         ReflectionTestUtils.setField(noteQueryService, "userRpcService", userRpcService);
         ReflectionTestUtils.setField(noteQueryService, "countRpcService", countRpcService);
         ReflectionTestUtils.setField(noteQueryService, "redisTemplate", redisTemplate);
@@ -476,5 +487,68 @@ class NoteServiceImplTest {
                 RedisKeyConstants.buildNoteDetailKey(noteId),
                 RedisKeyConstants.buildPublishedNoteListKey(authorId)
         ));
+    }
+
+    @Test
+    void findCollectedNoteList_shouldHydrateMultipleAuthorsAndReturnNullCursorOnLastPage() {
+        LoginUserContextHolder.setUserId(104L);
+        List<NoteCursorItemDO> rows = List.of(
+                NoteCursorItemDO.builder()
+                        .cursorId(88L).id(5001L).creatorId(201L).type(0).title("收藏笔记A")
+                        .imgUris("https://cdn.example.com/a1.jpg,https://cdn.example.com/a2.jpg").visible(0).build(),
+                NoteCursorItemDO.builder()
+                        .cursorId(66L).id(5002L).creatorId(202L).type(1).title("收藏视频B")
+                        .videoUri("https://cdn.example.com/b.mp4").visible(0).build()
+        );
+        when(noteCollectionDOMapper.selectCollectedNoteListByUserIdAndCursor(105L, null, 104L)).thenReturn(rows);
+        when(userRpcService.findByIds(List.of(201L, 202L))).thenReturn(List.of(
+                FindUserByIdRspVO.builder().id(201L).nickName("作者甲").avatar("a.png").build(),
+                FindUserByIdRspVO.builder().id(202L).nickName("作者乙").avatar("b.png").build()
+        ));
+        when(countRpcService.findByNoteIds(List.of(5001L, 5002L))).thenReturn(List.of(
+                FindNoteCountsByIdRspVO.builder().noteId(5001L).likeTotal(18L).build(),
+                FindNoteCountsByIdRspVO.builder().noteId(5002L).likeTotal(5L).build()
+        ));
+        when(redisTemplate.execute(any(RedisScript.class), anyList(), eq(5001L), eq(5002L)))
+                .thenReturn(List.of(1L, 0L, 0L));
+
+        Response<FindPublishedNoteListRspVO> rsp = noteService.findCollectedNoteList(
+                FindPublishedNoteListReqDTO.builder().userId(105L).build());
+
+        assertTrue(rsp.isSuccess());
+        assertNotNull(rsp.getData());
+        assertEquals(2, rsp.getData().getNotes().size());
+        assertEquals("作者甲", rsp.getData().getNotes().get(0).getNickname());
+        assertEquals("https://cdn.example.com/a1.jpg", rsp.getData().getNotes().get(0).getCover());
+        assertEquals("18", rsp.getData().getNotes().get(0).getLikeTotal());
+        assertEquals("作者乙", rsp.getData().getNotes().get(1).getNickname());
+        assertNull(rsp.getData().getNextCursor());
+    }
+
+    @Test
+    void findLikedNoteList_whenFullPage20_shouldReturnMinimumCursorIdAsNextCursor() {
+        LoginUserContextHolder.remove();
+        List<NoteCursorItemDO> rows = java.util.stream.LongStream.rangeClosed(1, 20)
+                .mapToObj(i -> NoteCursorItemDO.builder()
+                        .cursorId(1000L - i)
+                        .id(9000L + i)
+                        .creatorId(301L)
+                        .type(0)
+                        .title("赞过笔记" + i)
+                        .visible(0)
+                        .build())
+                .toList();
+        when(noteLikeDOMapper.selectLikedNoteListByUserIdAndCursor(104L, 2000L, null)).thenReturn(rows);
+        when(userRpcService.findByIds(List.of(301L))).thenReturn(List.of(
+                FindUserByIdRspVO.builder().id(301L).nickName("大V").avatar("v.png").build()
+        ));
+        when(countRpcService.findByNoteIds(anyList())).thenReturn(List.of());
+
+        Response<FindPublishedNoteListRspVO> rsp = noteService.findLikedNoteList(
+                FindPublishedNoteListReqDTO.builder().userId(104L).cursor(2000L).build());
+
+        assertTrue(rsp.isSuccess());
+        assertEquals(20, rsp.getData().getNotes().size());
+        assertEquals(980L, rsp.getData().getNextCursor());
     }
 }

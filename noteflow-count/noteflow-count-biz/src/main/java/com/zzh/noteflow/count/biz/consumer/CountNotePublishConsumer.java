@@ -13,6 +13,7 @@ import org.apache.rocketmq.spring.core.RocketMQListener;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Component;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 
 @Component
@@ -28,7 +29,7 @@ public class CountNotePublishConsumer implements RocketMQListener<Message> {
     @Override
     public void onMessage(Message message) {
         // 消息体
-        String bodyJsonStr = new String(message.getBody());
+        String bodyJsonStr = new String(message.getBody(), StandardCharsets.UTF_8);
         // 标签
         String tags = message.getTags();
 

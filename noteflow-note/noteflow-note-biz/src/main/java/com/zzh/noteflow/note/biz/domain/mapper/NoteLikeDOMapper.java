@@ -1,5 +1,6 @@
 package com.zzh.noteflow.note.biz.domain.mapper;
 
+import com.zzh.noteflow.note.biz.domain.dataobject.NoteCursorItemDO;
 import com.zzh.noteflow.note.biz.domain.dataobject.NoteLikeDO;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import org.apache.ibatis.annotations.Param;
@@ -45,4 +46,11 @@ public interface NoteLikeDOMapper extends BaseMapper<NoteLikeDO> {
      */
     List<NoteLikeDO> selectByUserIdAndNoteIds(@Param("userId") Long userId,
                                               @Param("noteIds") List<Long> noteIds);
+
+    /**
+     * 游标分页查询用户赞过的正常展示笔记列表（非笔记作者仅返回公开笔记）
+     */
+    List<NoteCursorItemDO> selectLikedNoteListByUserIdAndCursor(@Param("userId") Long userId,
+                                                                @Param("cursor") Long cursor,
+                                                                @Param("loginUserId") Long loginUserId);
 }

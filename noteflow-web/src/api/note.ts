@@ -123,9 +123,13 @@ export async function getNoteLikeAndCollectStatus(
   }
 }
 
-export async function getPublishedNoteList(userId: EntityId, cursor?: EntityId | null) {
+async function fetchCursorNoteList(
+  url: string,
+  userId: EntityId,
+  cursor?: EntityId | null,
+) {
   const res = await requestData<PublishedNoteListRsp>({
-    url: '/note/note/published/list',
+    url,
     method: 'POST',
     data: {
       userId,
@@ -140,4 +144,16 @@ export async function getPublishedNoteList(userId: EntityId, cursor?: EntityId |
     })),
     nextCursor: res?.nextCursor ? toEntityId(res.nextCursor) : null,
   }
+}
+
+export function getPublishedNoteList(userId: EntityId, cursor?: EntityId | null) {
+  return fetchCursorNoteList('/note/note/published/list', userId, cursor)
+}
+
+export function getCollectedNoteList(userId: EntityId, cursor?: EntityId | null) {
+  return fetchCursorNoteList('/note/note/collected/list', userId, cursor)
+}
+
+export function getLikedNoteList(userId: EntityId, cursor?: EntityId | null) {
+  return fetchCursorNoteList('/note/note/liked/list', userId, cursor)
 }

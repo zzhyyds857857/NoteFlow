@@ -17,7 +17,12 @@ public class CanalProperties {
     public static final String PREFIX = "canal";
 
     /**
-     * Canal 链接地址
+     * 是否启用 Canal 增量同步（默认关闭，联调时显式开启）
+     */
+    private boolean enabled = false;
+
+    /**
+     * Canal 链接地址（格式 host:port）
      */
     private String address;
 
@@ -45,4 +50,9 @@ public class CanalProperties {
      * 一批次拉取数据量，默认 1000 条
      */
     private int batchSize = 1000;
+
+    /**
+     * 断线重连退避间隔（毫秒），默认 3000ms
+     */
+    private long reconnectIntervalMs = 3000L;
 }

@@ -106,4 +106,14 @@ public interface NoteService {
      * @return
      */
     Response<FindPublishedNoteListRspVO> findPublishedNoteList(FindPublishedNoteListReqDTO findPublishedNoteListReqDTO);
+
+    /**
+     * 用户主页 - 查询收藏的笔记列表
+     */
+    Response<FindPublishedNoteListRspVO> findCollectedNoteList(FindPublishedNoteListReqDTO findPublishedNoteListReqDTO);
+
+    /**
+     * 用户主页 - 查询赞过的笔记列表
+     */
+    Response<FindPublishedNoteListRspVO> findLikedNoteList(FindPublishedNoteListReqDTO findPublishedNoteListReqDTO);
 }

@@ -44,6 +44,7 @@ import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.scripting.support.ResourceScriptSource;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -124,7 +125,7 @@ public class Comment2DBConsumer {
                 // 消息体 Json 字符串转 DTO
                 List<PublishCommentMqDTO> publishCommentMqDTOS = Lists.newArrayList();
                 msgs.forEach(msg -> {
-                    String msgJson = new String(msg.getBody());
+                    String msgJson = new String(msg.getBody(), StandardCharsets.UTF_8);
                     log.info("==> Consumer - Received message: {}", msgJson);
                     publishCommentMqDTOS.add(JsonUtils.parseObject(msgJson, PublishCommentMqDTO.class));
                 });
